@@ -2,7 +2,7 @@
 <html lang="ja">
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com; frame-src https://accounts.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://api.pwnedpasswords.com; frame-src https://accounts.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <meta name="referrer" content="no-referrer" />
     <meta http-equiv="Permissions-Policy" content="camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -209,6 +209,9 @@
       .backup-actions { display: flex; gap: 8px; flex-wrap: wrap; }
       .backup-actions .btn { min-height: 42px; font-size: 14px; }
       .entry-dates { font-size: 11.5px; color: var(--ink-2); margin-top: 8px; }
+      .pwned-line { font-size: 12.5px; color: var(--ink-2); margin-top: 6px; }
+      .pwned-line.pwned-bad { color: var(--danger); font-weight: 600; }
+      .pwned-line.pwned-error { color: var(--danger); }
       .caution {
         background: var(--ok-bg); border-radius: var(--radius);
         padding: 12px 14px; font-size: 13.5px; margin-bottom: 16px;
@@ -430,6 +433,16 @@
             <button type="button" class="btn btn-primary" id="btn-webauthn-register">指紋認証を登録する</button>
             <button type="button" class="btn btn-danger hidden" id="btn-webauthn-disable">指紋解錠を無効化する</button>
           </div>
+        </div>
+
+        <div class="backup-bar" id="pwned-bar" style="margin-bottom:18px;">
+          <h2>漏洩チェック</h2>
+          <p>登録したパスワードが、過去の情報漏洩で流出したリストに載っていないかを調べます（提供：Have I Been Pwned）。チェックはボタンを押したときだけ実行し、自動では行いません。</p>
+          <p>送るのは、パスワードを SHA-1 でハッシュ化した先頭5文字だけです。パスワードそのものとハッシュ全体は、この端末から出ません。チェックのときだけ api.pwnedpasswords.com へ通信します（オフライン方針の例外）。それ以外の通常利用では通信しません。</p>
+          <div class="backup-actions">
+            <button type="button" class="btn btn-primary" id="btn-pwned-all">すべてを漏洩チェック</button>
+          </div>
+          <p class="sync-status" id="pwned-status" role="status"></p>
         </div>
 
         <div class="chips" id="chips" role="group" aria-label="カテゴリで絞り込み"></div>
@@ -656,6 +669,10 @@
       var editingId = null;
       var activeCategory = "すべて";
       var revealedIds = {};      // パスワード表示中エントリ
+      var pwnedCache = {};       // 漏洩チェック結果のキャッシュ（sha1hex -> 結果。このセッション内のみ）
+      var pwnedBusy = {};        // 漏洩チェック中のエントリID
+      var pwnedErrors = {};      // 直近の漏洩チェックが通信エラーだったエントリID（保管庫には保存しない）
+      var pwnedAllRunning = false;
       var lockTimer = null;
       var clipboardTimer = null;
       var lastCopied = "";
@@ -1155,6 +1172,8 @@
         vaultKey = null;
         entries = null;
         revealedIds = {};
+        pwnedBusy = {};
+        pwnedErrors = {};
         editingId = null;
         closeOverlay("entry-overlay");
         closeOverlay("confirm-overlay");
@@ -1273,6 +1292,143 @@
         };
         return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[name] || "") + "</svg>";
       }
+      /* ---------- 漏洩チェック（Have I Been Pwned / k-anonymity） ----------
+         パスワードの SHA-1 ハッシュの先頭5文字だけを range API へ送り、
+         残りは端末内で照合する。パスワードそのものとハッシュ全体は端末から出ない。
+         実行は利用者がボタンを押したときだけ（オフライン方針の例外として
+         チェック時のみ api.pwnedpasswords.com へ通信する）。 */
+      var HIBP_RANGE_BASE = "https://api.pwnedpasswords.com/range/";
+      function sha1Hex(text) {
+        return crypto.subtle.digest("SHA-1", new TextEncoder().encode(text)).then(function (buf) {
+          var b = new Uint8Array(buf), s = "";
+          for (var i = 0; i < b.length; i++) s += ("0" + b[i].toString(16)).slice(-2);
+          return s.toUpperCase();
+        });
+      }
+      function hibpLookup(pass) {
+        return sha1Hex(pass).then(function (hash) {
+          if (pwnedCache[hash]) return pwnedCache[hash];
+          var prefix = hash.slice(0, 5), suffix = hash.slice(5);
+          return fetch(HIBP_RANGE_BASE + prefix, { headers: { "Add-Padding": "true" } })
+            .then(function (res) {
+              if (!res.ok) throw new Error("hibp-http-" + res.status);
+              return res.text();
+            })
+            .then(function (text) {
+              var result = { pwned: false, count: 0 };
+              text.split(/\r?\n/).forEach(function (line) {
+                var parts = line.split(":");
+                if (parts.length >= 2 && parts[0].trim().toUpperCase() === suffix) {
+                  result = { pwned: true, count: parseInt(parts[1], 10) || 0 };
+                }
+              });
+              pwnedCache[hash] = result;
+              return result;
+            });
+        });
+      }
+      function applyPwnedResult(ids, result) {
+        var now = new Date().toISOString();
+        entries = (entries || []).map(function (e) {
+          if (ids.indexOf(e.id) === -1) return e;
+          var copy = Object.assign({}, e);
+          copy.pwned = result.pwned
+            ? { status: "pwned", count: result.count, checkedAt: now }
+            : { status: "safe", count: 0, checkedAt: now };
+          return copy;
+        });
+      }
+      function pwnedLineHtml(e) {
+        if (pwnedBusy[e.id]) return '<p class="pwned-line">漏洩チェック中…</p>';
+        if (pwnedErrors[e.id]) return '<p class="pwned-line pwned-error">漏洩チェックができませんでした（通信エラーの可能性があります）。安全かどうかは確認できていません。</p>';
+        if (e.pwned && e.pwned.status === "pwned") {
+          var changeLink = "";
+          if (e.url) {
+            var u = e.url;
+            if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+            changeLink = ' <a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">サイトを開いて変更する ↗</a>';
+          }
+          return '<p class="pwned-line pwned-bad">漏洩リストに見つかりました（過去の流出で ' +
+            Number(e.pwned.count || 0).toLocaleString("ja-JP") + " 回確認 ・ " + esc(fmtDate(e.pwned.checkedAt)) +
+            ' にチェック）。このパスワードは変更してください。' + changeLink + "</p>";
+        }
+        if (e.pwned && e.pwned.status === "safe") {
+          return '<p class="pwned-line">漏洩チェック：見つかりませんでした（' + esc(fmtDate(e.pwned.checkedAt)) + "）</p>";
+        }
+        return "";
+      }
+      function checkEntryPwned(entry) {
+        if (pwnedBusy[entry.id] || pwnedAllRunning) return;
+        if (!entry.pass) { toast("パスワードが登録されていないため、チェックできません。"); return; }
+        pwnedBusy[entry.id] = true;
+        delete pwnedErrors[entry.id];
+        renderList();
+        hibpLookup(entry.pass).then(function (result) {
+          applyPwnedResult([entry.id], result);
+          return sealVault().then(function () { return result; });
+        }).then(function (result) {
+          delete pwnedBusy[entry.id];
+          renderList();
+          toast(result.pwned
+            ? "漏洩リストに見つかりました。このパスワードは変更してください。"
+            : "漏洩リストに見つかりませんでした。");
+        }).catch(function () {
+          delete pwnedBusy[entry.id];
+          pwnedErrors[entry.id] = true;
+          renderList();
+          toast("漏洩チェックができませんでした（通信エラー）。");
+        });
+      }
+      function checkAllPwned() {
+        if (pwnedAllRunning) return;
+        var statusEl = $("pwned-status");
+        var targets = (entries || []).filter(function (e) { return !!e.pass; });
+        if (!targets.length) {
+          statusEl.textContent = "チェックできる項目がありません（パスワードが登録されていません）。";
+          return;
+        }
+        /* 同じパスワードは1回にまとめる */
+        var groups = Object.create(null), order = [];
+        targets.forEach(function (e) {
+          if (!groups[e.pass]) { groups[e.pass] = []; order.push(e.pass); }
+          groups[e.pass].push(e.id);
+        });
+        pwnedAllRunning = true;
+        $("btn-pwned-all").disabled = true;
+        var doneGroups = 0, failedGroups = 0, checkedEntries = 0, pwnedEntries = 0;
+        var chain = Promise.resolve();
+        order.forEach(function (pw) {
+          chain = chain.then(function () {
+            statusEl.textContent = "漏洩チェック中… " + (doneGroups + failedGroups + 1) + " / " + order.length +
+              " 件のパスワードを確認しています（対象 " + targets.length + " 項目）";
+            return hibpLookup(pw).then(function (result) {
+              applyPwnedResult(groups[pw], result);
+              doneGroups++;
+              checkedEntries += groups[pw].length;
+              if (result.pwned) pwnedEntries += groups[pw].length;
+              groups[pw].forEach(function (id) { delete pwnedErrors[id]; });
+            }).catch(function () {
+              failedGroups++;
+              groups[pw].forEach(function (id) { pwnedErrors[id] = true; });
+            });
+          });
+        });
+        chain.then(function () { return sealVault(); }).then(function () {
+          pwnedAllRunning = false;
+          $("btn-pwned-all").disabled = false;
+          renderList();
+          var msg = "チェックが終わりました。対象 " + targets.length + " 項目のうち " + checkedEntries +
+            " 項目を確認し、漏洩リストに見つかったのは " + pwnedEntries + " 項目でした。";
+          if (failedGroups) msg += " " + failedGroups + " 件のパスワードは通信エラーのため確認できていません（安全とは限りません）。";
+          if (pwnedEntries) msg += " 見つかった項目は、早めにパスワードを変更してください。";
+          statusEl.textContent = msg;
+        }).catch(function () {
+          pwnedAllRunning = false;
+          $("btn-pwned-all").disabled = false;
+          statusEl.textContent = "結果の保存に失敗しました。もう一度お試しください。";
+        });
+      }
+
       function renderList() {
         var list = $("entry-list");
         var q = $("search-input").value.trim().toLowerCase();
@@ -1317,7 +1473,9 @@
             "</div>" +
             (e.memo ? '<p class="entry-memo">' + esc(e.memo) + "</p>" : "") +
             '<p class="entry-dates">作成 ' + esc(fmtDate(e.createdAt) || "—") + " ・ 更新 " + esc(fmtDate(e.updatedAt) || fmtDate(e.createdAt) || "—") + "</p>" +
+            pwnedLineHtml(e) +
             '<div class="entry-foot">' +
+              '<button type="button" class="btn" data-act="pwned"' + (pwnedBusy[e.id] ? " disabled" : "") + '>漏洩チェック</button>' +
               '<button type="button" class="btn" data-act="edit">編集</button>' +
               '<button type="button" class="btn btn-danger" data-act="del">削除</button>' +
             "</div>";
@@ -1329,6 +1487,7 @@
           });
           card.querySelector('[data-act="edit"]').addEventListener("click", function () { openEntryModal(e); });
           card.querySelector('[data-act="del"]').addEventListener("click", function () { askDelete(e); });
+          card.querySelector('[data-act="pwned"]').addEventListener("click", function () { checkEntryPwned(e); });
           list.appendChild(card);
         });
       }
@@ -1402,6 +1561,10 @@
         };
         if (editingId) {
           data.updatedAt = new Date().toISOString();
+          var oldEntry = null;
+          (entries || []).forEach(function (e) { if (e.id === editingId) oldEntry = e; });
+          /* パスワードが変わったら、前回の漏洩チェック結果はリセットする */
+          if (oldEntry && oldEntry.pass !== data.pass) data.pwned = null;
           entries = entries.map(function (e) {
             return e.id === editingId ? Object.assign({}, e, data) : e;
           });
@@ -2264,6 +2427,7 @@
         toast(v ? "クライアントIDを保存しました。" : "クライアントIDを消去しました。");
       });
       $("btn-drive-sync").addEventListener("click", driveSync);
+      $("btn-pwned-all").addEventListener("click", checkAllPwned);
       $("btn-webauthn-unlock").addEventListener("click", waUnlock);
       $("btn-webauthn-register").addEventListener("click", waRegister);
       $("btn-webauthn-disable").addEventListener("click", waDisable);
