@@ -405,7 +405,8 @@
           <label class="autolock">自動ロック
             <select id="autolock-select" aria-label="自動ロックまでの時間">
               <option value="60">1分</option>
-              <option value="300" selected>5分</option>
+              <option value="300">5分</option>
+              <option value="600" selected>10分</option>
               <option value="900">15分</option>
               <option value="1800">30分</option>
               <option value="0">しない</option>
@@ -661,6 +662,7 @@
       var IDB_DEVICE_KEY = "deviceWrapKey";
       var LS_UNLOCK_GUARD = "mvault.unlockGuard.v1"; // 解錠の失敗回数と待ち時間（試行制限・端末内）
       var LS_LAST_ACTIVE = "mvault.lastActive.v1"; // 最終操作時刻（自動ロック時間を超えたら自動で開かない判定に使う）
+      var LS_AUTOLOCK = "mvault.autolock.v1";      // 自動ロックまでの時間（秒・端末内保存）。未保存なら初期値600（10分）
 
       /* ---------- 状態（メモリ内のみ） ---------- */
       var vaultBlob = null;      // { salt, iv, data } 暗号化済み保管庫
@@ -939,7 +941,7 @@
            「保持鍵の保護」セクション参照）。リロードだけでなく、
            閉じて開き直しても自動で開く。
          - ただし無期限には開けない: 最終操作から自動ロック設定の
-           時間（既定5分）を超えていたら自動では開かず解錠画面を出す。
+           時間（既定10分）を超えていたら自動では開かず解錠画面を出す。
            自動ロック設定が「しない」の場合はこの時間判定をしない。
          - 保持中は visibilitychange（画面を離れた）でロックしない。
            自動ロック（無操作時間）は保持中も有効で、発動したら
@@ -977,10 +979,30 @@
       function lastActiveAt() {
         try { return parseInt(localStorage.getItem(LS_LAST_ACTIVE) || "0", 10) || 0; } catch (e) { return 0; }
       }
+      /* 自動ロックまでの時間（秒）。端末内に保存された選択を使い、
+         未保存・不正値なら初期値600（10分）。選択肢にない値は初期値へ戻す。 */
+      var AUTOLOCK_CHOICES = [60, 300, 600, 900, 1800, 0];
+      var AUTOLOCK_DEFAULT = 600;
+      function autolockSeconds() {
+        var v = null;
+        try { v = localStorage.getItem(LS_AUTOLOCK); } catch (e) { /* noop */ }
+        if (v === null || v === undefined) return AUTOLOCK_DEFAULT;
+        var sec = parseInt(v, 10);
+        if (AUTOLOCK_CHOICES.indexOf(sec) === -1) return AUTOLOCK_DEFAULT;
+        return sec;
+      }
+      function saveAutolock(sec) {
+        if (AUTOLOCK_CHOICES.indexOf(sec) === -1) sec = AUTOLOCK_DEFAULT;
+        try { localStorage.setItem(LS_AUTOLOCK, String(sec)); } catch (e) { /* noop */ }
+      }
+      function applyAutolockSetting() {
+        var sel = $("autolock-select");
+        if (sel) sel.value = String(autolockSeconds());
+      }
       /* 最終操作から自動ロック設定の時間を超えていたら、自動では開かない。
          設定が「しない」(0) の場合は時間判定をしない。 */
       function keepExpired() {
-        var sec = parseInt($("autolock-select").value, 10);
+        var sec = autolockSeconds();
         if (!sec) return false;
         var last = lastActiveAt();
         if (!last) return true;
@@ -1191,7 +1213,7 @@
       }
       function armAutoLock() {
         clearTimeout(lockTimer);
-        var sec = parseInt($("autolock-select").value, 10);
+        var sec = autolockSeconds();
         if (!sec || !vaultKey) return;
         lockTimer = setTimeout(function () {
           lockVault();
@@ -2410,7 +2432,10 @@
       });
 
       $("search-input").addEventListener("input", renderList);
-      $("autolock-select").addEventListener("change", armAutoLock);
+      $("autolock-select").addEventListener("change", function () {
+        saveAutolock(parseInt($("autolock-select").value, 10));
+        armAutoLock();
+      });
       $("btn-export").addEventListener("click", exportVault);
       $("btn-change-master").addEventListener("click", askChangeMaster);
 
@@ -2448,6 +2473,7 @@
               localStorage.removeItem(LS_CONFLICT);
               localStorage.removeItem(LS_WEBAUTHN);
               localStorage.removeItem(LS_KEEP);
+              localStorage.removeItem(LS_AUTOLOCK);
               localStorage.removeItem("mvault.keepSession");
               clearSessionKey();
             } catch (e) { /* noop */ }
@@ -2504,6 +2530,7 @@
 
       /* ---------- 初期化 ---------- */
       fillCategorySelect();
+      applyAutolockSetting();
       var storedVault = loadStoredVault();
       if (storedVault) vaultBlob = storedVault;
       if (!window.crypto || !crypto.subtle) {
