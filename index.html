@@ -212,6 +212,14 @@
       .pwned-line { font-size: 12.5px; color: var(--ink-2); margin-top: 6px; }
       .pwned-line.pwned-bad { color: var(--danger); font-weight: 600; }
       .pwned-line.pwned-error { color: var(--danger); }
+      .unlocklog-alert {
+        background: var(--danger-bg); border: 1px solid var(--danger); color: var(--danger);
+        border-radius: var(--radius); padding: 10px 12px; font-size: 13.5px; font-weight: 600; margin: 0 0 12px;
+      }
+      .unlocklog-list { list-style: none; margin: 0 0 12px; padding: 0; font-size: 13px; color: var(--ink-2); }
+      .unlocklog-list li { padding: 5px 0; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 12px; }
+      .unlocklog-list li:last-child { border-bottom: none; }
+      .unlocklog-list .ul-type-fail { color: var(--danger); font-weight: 600; }
       .caution {
         background: var(--ok-bg); border-radius: var(--radius);
         padding: 12px 14px; font-size: 13.5px; margin-bottom: 16px;
@@ -446,6 +454,16 @@
           <p class="sync-status" id="pwned-status" role="status"></p>
         </div>
 
+        <div class="backup-bar" id="unlocklog-bar" style="margin-top:0; margin-bottom:18px;">
+          <h2>解錠の記録</h2>
+          <p>この端末で、いつ・どの方法で解錠されたか（失敗も含む）の記録です。記録はこの端末の中にだけ保存され、パスワードなどの秘密情報は含まれません。記録はこの端末での解錠だけです。他の端末の動きは分かりません。直近50件まで残り、古いものから消えます。保管庫を消去・置き換え（バックアップの読み込みや Drive の版への置き換え）したときは、記録も一緒に消去されます。</p>
+          <p class="unlocklog-alert hidden" id="unlocklog-alert" role="alert"></p>
+          <ul class="unlocklog-list" id="unlocklog-list"></ul>
+          <div class="backup-actions">
+            <button type="button" class="btn" id="btn-unlocklog-clear">記録を消去する</button>
+          </div>
+        </div>
+
         <div class="chips" id="chips" role="group" aria-label="カテゴリで絞り込み"></div>
 
         <p class="count-line" id="count-line"></p>
@@ -662,7 +680,8 @@
       var IDB_DEVICE_KEY = "deviceWrapKey";
       var LS_UNLOCK_GUARD = "mvault.unlockGuard.v1"; // 解錠の失敗回数と待ち時間（試行制限・端末内）
       var LS_LAST_ACTIVE = "mvault.lastActive.v1"; // 最終操作時刻（自動ロック時間を超えたら自動で開かない判定に使う）
-      var LS_AUTOLOCK = "mvault.autolock.v1";      // 自動ロックまでの時間（秒・端末内保存）。未保存なら初期値600（10分）
+      var LS_AUTOLOCK = "mvault.autolock.v1";
+      var LS_UNLOCK_LOG = "mvault.unlockLog.v1";   // 解錠の記録（日時と種別のみ。秘密情報は含めない）      // 自動ロックまでの時間（秒・端末内保存）。未保存なら初期値600（10分）
 
       /* ---------- 状態（メモリ内のみ） ---------- */
       var vaultBlob = null;      // { salt, iv, data } 暗号化済み保管庫
@@ -1159,6 +1178,8 @@
         var wait = unlockBackoffMs(g.fails);
         g.until = wait ? Date.now() + wait : 0;
         try { localStorage.setItem(LS_UNLOCK_GUARD, JSON.stringify(g)); } catch (e) { /* noop */ }
+        recordUnlockEvent("pw-fail");
+        if (wait > 0 && g.fails === UNLOCK_FREE_ATTEMPTS) recordUnlockEvent("throttle");
         refreshUnlockThrottleUI();
       }
       function resetUnlockGuard() {
@@ -1186,8 +1207,101 @@
         unlockThrottleTimer = setInterval(paint, 1000);
       }
 
+      /* ---------- 解錠の記録（v8） ----------
+         この端末でいつ・どの方法で解錠されたか（失敗も含む）を、
+         日時と種別だけの形で端末内（localStorage）に残す。失敗は
+         解錠前に起きるため保管庫（暗号化側）には入れられず、保管庫の
+         外に置く。その代わり、記録にはパスワード等の秘密情報を一切
+         含めない（種別文字列と時刻だけ）。上限は直近50件。
+         記録はこの端末での解錠だけであり、他の端末の動きは分からない。
+         保管庫を消去・置き換えしたときは、指紋登録と同じく記録も
+         一緒に消去する（前の保管庫の履歴を引き継がない）。 */
+      var UNLOCK_LOG_MAX = 50;
+      var UNLOCK_LOG_LABELS = {
+        "pw-ok": "マスターパスワードで解錠",
+        "pw-fail": "マスターパスワードの解錠に失敗",
+        "wa-ok": "指紋認証で解錠",
+        "wa-fail": "指紋認証の解錠に失敗",
+        "auto-ok": "ログイン状態の保持で自動解錠",
+        "throttle": "試行制限が発動",
+        "lock-manual": "手動でロック",
+        "lock-auto": "自動ロック"
+      };
+      function unlockLog() {
+        try {
+          var v = JSON.parse(localStorage.getItem(LS_UNLOCK_LOG) || "[]");
+          if (Array.isArray(v)) return v.filter(function (e) { return e && typeof e.t === "number" && typeof e.type === "string"; });
+        } catch (e) { /* noop */ }
+        return [];
+      }
+      function recordUnlockEvent(type) {
+        try {
+          var log = unlockLog();
+          log.unshift({ t: Date.now(), type: type });
+          if (log.length > UNLOCK_LOG_MAX) log = log.slice(0, UNLOCK_LOG_MAX);
+          localStorage.setItem(LS_UNLOCK_LOG, JSON.stringify(log));
+        } catch (e) { /* noop */ }
+      }
+      function clearUnlockLog() {
+        try { localStorage.removeItem(LS_UNLOCK_LOG); } catch (e) { /* noop */ }
+      }
+      function fmtDateTime(ts) {
+        var d = new Date(ts);
+        if (isNaN(d.getTime())) return "";
+        var hh = ("0" + d.getHours()).slice(-2);
+        var mm = ("0" + d.getMinutes()).slice(-2);
+        return d.getFullYear() + "/" + (d.getMonth() + 1) + "/" + d.getDate() + " " + hh + ":" + mm;
+      }
+      function renderUnlockLog() {
+        var listEl = $("unlocklog-list");
+        if (!listEl) return;
+        var log = unlockLog();
+        listEl.innerHTML = "";
+        if (!log.length) {
+          var li0 = document.createElement("li");
+          li0.textContent = "まだ記録がありません。";
+          listEl.appendChild(li0);
+        }
+        log.forEach(function (e) {
+          var li = document.createElement("li");
+          var label = document.createElement("span");
+          label.textContent = UNLOCK_LOG_LABELS[e.type] || e.type;
+          if (e.type === "pw-fail" || e.type === "wa-fail" || e.type === "throttle") label.className = "ul-type-fail";
+          var time = document.createElement("span");
+          time.textContent = fmtDateTime(e.t);
+          li.appendChild(label);
+          li.appendChild(time);
+          listEl.appendChild(li);
+        });
+        /* 直近の失敗のまとまり（最新の成功と、その前の成功の間にある失敗、
+           または成功より手前にある失敗）があれば、件数と直近の日時を
+           目立たせて知らせる。今のセッションの解錠成功そのものは警告の
+           対象から外すため、成功は1回だけ読み飛ばす。 */
+        var alertEl = $("unlocklog-alert");
+        var failCount = 0, latestFail = 0, successesSeen = 0;
+        for (var i = 0; i < log.length; i++) {
+          var ty = log[i].type;
+          if (ty === "pw-ok" || ty === "wa-ok" || ty === "auto-ok") {
+            successesSeen++;
+            if (successesSeen >= 2) break;
+            continue;
+          }
+          if (ty === "pw-fail" || ty === "wa-fail") { failCount++; if (!latestFail) latestFail = log[i].t; }
+        }
+        if (failCount > 0 && latestFail) {
+          var d = new Date(latestFail);
+          alertEl.textContent = (d.getMonth() + 1) + "月" + d.getDate() + "日" + d.getHours() + "時ごろ、解錠の失敗が " + failCount + " 回ありました。心当たりがない場合は、マスターパスワードの変更を検討してください。";
+          alertEl.classList.remove("hidden");
+        } else {
+          alertEl.textContent = "";
+          alertEl.classList.add("hidden");
+        }
+      }
+
       /* ---------- ロック / 自動ロック ---------- */
-      function lockVault() {
+      function lockVault(auto) {
+        if (auto) recordUnlockEvent("lock-auto");
+        else recordUnlockEvent("lock-manual");
         clearSessionKey();
         waAutoPrompted = false;
         autoTriedPw = null;
@@ -1216,7 +1330,7 @@
         var sec = autolockSeconds();
         if (!sec || !vaultKey) return;
         lockTimer = setTimeout(function () {
-          lockVault();
+          lockVault(true);
           toast("自動ロックしました。");
         }, sec * 1000);
       }
@@ -1233,7 +1347,7 @@
          自動ロック（無操作時間）の設定に従う。 */
       document.addEventListener("visibilitychange", function () {
         if (document.hidden && vaultKey && !keepEnabled()) {
-          lockVault();
+          lockVault(true);
           toast("画面を離れたためロックしました。");
         }
       });
@@ -1514,6 +1628,7 @@
         });
       }
       function enterApp() {
+        renderUnlockLog();
         showScreen("screen-app");
         refreshWebAuthnUI();
         refreshKeepUI();
@@ -1693,6 +1808,7 @@
                 persistVault();
                 /* 保管庫が別のものに置き換わったので、前の保管庫用の指紋登録は破棄する */
                 waClearRecord();
+                clearUnlockLog();
                 var mig = res.legacy ? migrateLegacyVault(pw).catch(function () { /* 移行失敗時は旧形式のまま使う */ }) : Promise.resolve();
                 return mig.then(function () {
                   enterApp();
@@ -1962,11 +2078,13 @@
             vaultKey = vk;
             entries = ents;
             btn.disabled = false;
+            recordUnlockEvent("wa-ok");
             enterApp();
             toast("指紋認証で解除しました。");
           });
         }).catch(function (err) {
           btn.disabled = false;
+          if (!auto) recordUnlockEvent("wa-fail");
           if (auto) return; /* 自動で促した場合は静かに失敗する（ボタンは残る） */
           if (err && err.message === "prf-unavailable") {
             showError("webauthn-error", "この環境では PRF（認証器の秘密）を取得できませんでした。マスターパスワードで解除するか、指紋を登録し直してください。");
@@ -2158,6 +2276,7 @@
       function takeRemote(remote, fileIdNote) {
         vaultBlob = remote;
         waClearRecord();
+        clearUnlockLog();
         persistVault();
         setSyncedMeta(remote);
         driveStatus("Driveの新しい版（版 " + (remote.revision || 0) + "）を取り込みました。" + (fileIdNote || ""));
@@ -2253,6 +2372,7 @@
           action: function () {
             vaultBlob = c.blob;
             waClearRecord();
+            clearUnlockLog();
             persistVault();
             setSyncedMeta(c.blob);
             clearConflict();
@@ -2342,6 +2462,7 @@
             : Promise.resolve();
           return mig.then(function () {
             resetUnlockGuard();
+            recordUnlockEvent("pw-ok");
             unlockBusy = false;
             if (explicit) {
               btn.disabled = false;
@@ -2453,7 +2574,19 @@
       });
       $("btn-drive-sync").addEventListener("click", driveSync);
       $("btn-pwned-all").addEventListener("click", checkAllPwned);
-      $("btn-webauthn-unlock").addEventListener("click", waUnlock);
+      $("btn-unlocklog-clear").addEventListener("click", function () {
+        openConfirm({
+          title: "解錠の記録を消去",
+          text: "この端末に保存された解錠の記録をすべて消去します。保管庫本体には影響しません。よろしいですか？",
+          okLabel: "消去する",
+          action: function () {
+            clearUnlockLog();
+            renderUnlockLog();
+            toast("解錠の記録を消去しました。");
+          }
+        });
+      });
+      $("btn-webauthn-unlock").addEventListener("click", function () { waUnlock(false); });
       $("btn-webauthn-register").addEventListener("click", waRegister);
       $("btn-webauthn-disable").addEventListener("click", waDisable);
       $("btn-conflict-use-local").addEventListener("click", conflictUseLocal);
@@ -2474,6 +2607,7 @@
               localStorage.removeItem(LS_WEBAUTHN);
               localStorage.removeItem(LS_KEEP);
               localStorage.removeItem(LS_AUTOLOCK);
+              localStorage.removeItem(LS_UNLOCK_LOG);
               localStorage.removeItem("mvault.keepSession");
               clearSessionKey();
             } catch (e) { /* noop */ }
@@ -2547,6 +2681,7 @@
         refreshUnlockThrottleUI();
         tryRestoreSession().then(function (restored) {
           if (restored) {
+            recordUnlockEvent("auto-ok");
             enterApp();
             toast("ログイン状態を保持していたため、そのまま開きました。");
           } else {

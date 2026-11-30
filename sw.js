@@ -1,4 +1,4 @@
-var CACHE_NAME = "password-vault-v7";
+var CACHE_NAME = "password-vault-v8";
 var PRECACHE_URLS = [
   "./",
   "./index.html",
