@@ -2,6 +2,9 @@
 <html lang="ja">
   <head>
     <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com; frame-src https://accounts.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta name="referrer" content="no-referrer" />
+    <meta http-equiv="Permissions-Policy" content="camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <meta name="description" content="マスターパスワード1つで開く、端末内で暗号化する自分専用のパスワード保管庫です。" />
@@ -16,9 +19,6 @@
     <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png" />
     <link rel="apple-touch-icon" href="assets/icon-192.png" />
     <title>パスワード保管アプリ</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
     <style>
       :root {
         --bg: #f2f1ec;
@@ -60,7 +60,7 @@
       body {
         background: var(--bg);
         color: var(--ink);
-        font-family: "Noto Sans JP", system-ui, sans-serif;
+        font-family: system-ui, -apple-system, "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Yu Gothic", "Noto Sans CJK JP", sans-serif;
         font-size: 15px;
         line-height: 1.65;
         -webkit-font-smoothing: antialiased;
@@ -110,7 +110,7 @@
       }
       .gate-mark svg { width: 30px; height: 30px; }
       h1 {
-        font-family: "Shippori Mincho", serif; font-weight: 700;
+        font-family: "Hiragino Mincho ProN", "Hiragino Mincho Pro", "Yu Mincho", "YuMincho", "Noto Serif CJK JP", serif; font-weight: 700;
         font-size: 26px; line-height: 1.4; margin: 0 0 8px;
       }
       .gate-sub { color: var(--ink-2); margin: 0 0 22px; font-size: 14px; }
@@ -126,7 +126,7 @@
       .input::placeholder { color: var(--ink-2); opacity: 0.7; }
       .pass-row { display: flex; gap: 8px; }
       .pass-row .input { flex: 1; min-width: 0; }
-      .mono { font-family: "IBM Plex Mono", monospace; letter-spacing: 0.02em; }
+      .mono { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.02em; }
       .meter { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; margin-top: 8px; }
       .meter > div { height: 100%; width: 0%; background: var(--danger); transition: width 0.2s ease, background 0.2s ease; }
       .meter-label { font-size: 12px; color: var(--ink-2); margin-top: 5px; min-height: 1.4em; }
@@ -147,7 +147,7 @@
         display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
         padding: 8px 0 16px; border-bottom: 2px solid var(--ink); margin-bottom: 18px;
       }
-      .app-title { font-family: "Shippori Mincho", serif; font-size: 24px; font-weight: 700; margin: 0; }
+      .app-title { font-family: "Hiragino Mincho ProN", "Hiragino Mincho Pro", "Yu Mincho", "YuMincho", "Noto Serif CJK JP", serif; font-size: 24px; font-weight: 700; margin: 0; }
       .app-status { font-size: 12.5px; color: var(--ink-2); margin-top: 2px; display: flex; align-items: center; gap: 6px; }
       .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
       .head-actions { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
@@ -226,7 +226,7 @@
       .sync-status { font-size: 13px; margin: 10px 0 0; min-height: 1.5em; }
       .sync-steps { font-size: 13px; color: var(--ink-2); margin: 0 0 12px; padding-left: 20px; }
       .sync-steps li { margin-bottom: 5px; }
-      .sync-steps code { font-family: "IBM Plex Mono", monospace; font-size: 12px; word-break: break-all; }
+      .sync-steps code { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; word-break: break-all; }
       .conflict-box {
         border: 1.5px solid var(--gold); border-radius: var(--radius);
         padding: 14px; margin-top: 14px;
@@ -260,7 +260,7 @@
         .modal { border-radius: 16px; }
       }
       .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
-      .modal-head h2 { font-family: "Shippori Mincho", serif; font-size: 20px; margin: 0; }
+      .modal-head h2 { font-family: "Hiragino Mincho ProN", "Hiragino Mincho Pro", "Yu Mincho", "YuMincho", "Noto Serif CJK JP", serif; font-size: 20px; margin: 0; }
       .gen-box { background: var(--surface-2); border-radius: var(--radius); padding: 14px; margin-top: 8px; display: none; }
       .gen-box.open { display: block; }
       .gen-output {
@@ -346,6 +346,7 @@
           <h1 id="unlock-title">保管庫はロック中です</h1>
           <p class="gate-sub">マスターパスワードを入力して解除してください。ログイン状態の保持が有効な間は、次回から自動で開きます。</p>
           <div class="error" id="unlock-error" role="alert"></div>
+          <p id="unlock-throttle" style="font-size:13px; color:var(--danger); margin:0 0 10px;" role="status"></p>
           <form id="unlock-form" novalidate>
             <div class="field">
               <label for="unlock-pass">マスターパスワード</label>
@@ -613,6 +614,19 @@
          - Drive同期で送受信するのは暗号化済みファイルのみ。
            Google公式スクリプトは、利用者がクライアントIDを設定し
            接続を開始したときにだけ読み込む。
+         - v5（2026-11-30）: 完全オフライン化とセキュリティ強化。
+           外部フォントの読み込みを廃止し、端末標準フォントに変更した。
+           通常利用ではネットワークリクエストは発生しない（通信するのは
+           利用者が Drive 同期を明示的に操作したときだけ）。
+           マスターパスワード解錠には試行制限（失敗5回超で段階的な
+           待ち時間、上限30分）を入れた。保持鍵は IndexedDB の
+           端末鍵（extractable=false）で包んでから保存する方式にした
+           （限界は保持セクションのコメント参照）。
+           CSP（meta）を導入し、接続先を自オリジンと Drive 同期に
+           必要な Google のオリジンだけに絞っている。ただしアプリ全体
+           がインラインスクリプト構成のため script-src には
+           'unsafe-inline' を含む（この場合 CSP は主に接続先・埋め込み
+           先の制限として効く。詳細は仕様書参照）。
          ============================================================ */
 
       var CATEGORIES = ["すべて", "SNS", "買い物", "仕事", "金融", "メール", "エンタメ", "その他"];
@@ -627,7 +641,12 @@
       var LS_WEBAUTHN = "mvault.webauthn.v1";     // 指紋解錠の登録情報（この端末専用。保管庫本体・Drive・バックアップには含めない）
       var LS_KEEP = "mvault.keepSession.v2";      // 「ログイン状態を保つ」設定（端末ごと）。v2キーで既定ON化し、v3時代のOFF保存を引き継がない
       var SS_SESSION = "mvault.session.v1";       // 保持ONのとき置く解錠鍵（sessionStorage。タブ／ブラウザを閉じると消える）
-      var LS_KEEP_KEY = "mvault.keepKey.v1";      // 保持ONのとき置く解錠鍵（localStorage。閉じて開き直しても自動で開くため）
+      var LS_KEEP_KEY = "mvault.keepKey.v1";      // 旧・保持鍵（v5で IndexedDB の端末鍵で包む v2 へ移行。読み取り互換のため残す）
+      var LS_KEEP_KEY2 = "mvault.keepKey.v2";     // 保持ONのとき置く解錠鍵（IndexedDB の端末鍵で包んでから保存する）
+      var IDB_NAME = "mvault-device";             // 端末鍵（extractable=false）を置く IndexedDB
+      var IDB_STORE = "keys";
+      var IDB_DEVICE_KEY = "deviceWrapKey";
+      var LS_UNLOCK_GUARD = "mvault.unlockGuard.v1"; // 解錠の失敗回数と待ち時間（試行制限・端末内）
       var LS_LAST_ACTIVE = "mvault.lastActive.v1"; // 最終操作時刻（自動ロック時間を超えたら自動で開かない判定に使う）
 
       /* ---------- 状態（メモリ内のみ） ---------- */
@@ -898,8 +917,10 @@
          v4 の線引き（瑞樹は自分専用端末で使う前提、利便性を優先）:
          - 保持は既定で有効。チェックを外せば従来どおり
            （リロードで解錠画面）になる。
-         - 保持ONのときは解錠鍵（VK）を localStorage にも置き、
-           リロードだけでなく、閉じて開き直しても自動で開く。
+         - 保持ONのときは解錠鍵（VK）を localStorage にも置く
+           （v5 からは IndexedDB の端末鍵で包んでから置く。詳細は
+           「保持鍵の保護」セクション参照）。リロードだけでなく、
+           閉じて開き直しても自動で開く。
          - ただし無期限には開けない: 最終操作から自動ロック設定の
            時間（既定5分）を超えていたら自動では開かず解錠画面を出す。
            自動ロック設定が「しない」の場合はこの時間判定をしない。
@@ -918,6 +939,7 @@
       function clearSessionKey() {
         try { sessionStorage.removeItem(SS_SESSION); } catch (e) { /* noop */ }
         try { localStorage.removeItem(LS_KEEP_KEY); } catch (e) { /* noop */ }
+        try { localStorage.removeItem(LS_KEEP_KEY2); } catch (e) { /* noop */ }
         try { localStorage.removeItem(LS_LAST_ACTIVE); } catch (e) { /* noop */ }
       }
       function setKeepEnabled(on) {
@@ -947,30 +969,182 @@
         if (!last) return true;
         return (Date.now() - last) > sec * 1000;
       }
+      /* ---------- 保持鍵の保護（v5） ----------
+         保持鍵（VK）をそのまま保存せず、IndexedDB に置いた端末鍵
+         （AES-GCM、extractable=false）で包んでから localStorage に
+         保存する。端末鍵は Web Crypto の鍵オブジェクトとしてしか
+         取り出せず、生の鍵バイトは読み取れないため、localStorage の
+         中身をコピーしただけでは VK は取り出せない。
+         正直な限界: これは「保存データのカジュアルな読み取り」への
+         抵抗であって、完全な防御ではない。端末上でこのアプリの
+         コードを実行できる攻撃者（改ざんされたコード、端末の完全な
+         乗っ取り等）は、アプリ自身の復号経路を使って開ける可能性が
+         ある。IndexedDB や Web Crypto が使えない環境では、従来方式
+         （平文の鍵バイトを base64 で保存）にフォールバックする。 */
+      function idbOpen() {
+        return new Promise(function (resolve, reject) {
+          if (!("indexedDB" in window)) { reject(new Error("no-idb")); return; }
+          var req = indexedDB.open(IDB_NAME, 1);
+          req.onupgradeneeded = function () {
+            req.result.createObjectStore(IDB_STORE);
+          };
+          req.onsuccess = function () { resolve(req.result); };
+          req.onerror = function () { reject(req.error || new Error("idb-open")); };
+        });
+      }
+      function idbGet(key) {
+        return idbOpen().then(function (db) {
+          return new Promise(function (resolve, reject) {
+            var tx = db.transaction(IDB_STORE, "readonly");
+            var req = tx.objectStore(IDB_STORE).get(key);
+            req.onsuccess = function () { resolve(req.result); };
+            req.onerror = function () { reject(req.error || new Error("idb-get")); };
+            tx.oncomplete = function () { db.close(); };
+          });
+        });
+      }
+      function idbSet(key, value) {
+        return idbOpen().then(function (db) {
+          return new Promise(function (resolve, reject) {
+            var tx = db.transaction(IDB_STORE, "readwrite");
+            tx.objectStore(IDB_STORE).put(value, key);
+            tx.oncomplete = function () { db.close(); resolve(); };
+            tx.onerror = function () { reject(tx.error || new Error("idb-set")); };
+          });
+        });
+      }
+      function getDeviceWrapKey(create) {
+        return idbGet(IDB_DEVICE_KEY).then(function (key) {
+          if (key) return key;
+          if (!create) return null;
+          return crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"])
+            .then(function (k) {
+              return idbSet(IDB_DEVICE_KEY, k).then(function () { return k; });
+            });
+        }).catch(function () { return null; });
+      }
       function saveSessionKey() {
         if (!keepEnabled() || !vaultKey) return;
         crypto.subtle.exportKey("raw", vaultKey).then(function (raw) {
           var b64 = b64encode(raw);
           try { sessionStorage.setItem(SS_SESSION, b64); } catch (e) { /* noop */ }
-          try { localStorage.setItem(LS_KEEP_KEY, b64); } catch (e) { /* noop */ }
+          /* localStorage 側は端末鍵で包んでから保存する（包めない
+             環境では従来方式にフォールバックする）。 */
+          getDeviceWrapKey(true).then(function (dk) {
+            if (!dk) {
+              try { localStorage.setItem(LS_KEEP_KEY, b64); } catch (e) { /* noop */ }
+              return;
+            }
+            return encryptRaw(dk, new Uint8Array(raw)).then(function (enc) {
+              try {
+                localStorage.setItem(LS_KEEP_KEY2, JSON.stringify(enc));
+                localStorage.removeItem(LS_KEEP_KEY);
+              } catch (e) { /* noop */ }
+            });
+          }).catch(function () {
+            try { localStorage.setItem(LS_KEEP_KEY, b64); } catch (e) { /* noop */ }
+          });
           touchLastActive();
         }).catch(function () { /* 取り出せない鍵（旧形式のKEK等）では保持しない */ });
+      }
+      function readKeepKeyRaw() {
+        /* v2（包んだ形式）を優先し、旧 v1（平文 base64）も読み取る。 */
+        var wrapped = null, plain = null;
+        try {
+          wrapped = localStorage.getItem(LS_KEEP_KEY2);
+          plain = localStorage.getItem(LS_KEEP_KEY) || sessionStorage.getItem(SS_SESSION);
+        } catch (e) { /* noop */ }
+        if (wrapped) {
+          try {
+            var enc = JSON.parse(wrapped);
+            return getDeviceWrapKey(false).then(function (dk) {
+              if (!dk) return null;
+              return decryptRaw(dk, enc.iv, enc.data).catch(function () { return null; });
+            });
+          } catch (e) { return Promise.resolve(null); }
+        }
+        if (plain) {
+          try { return Promise.resolve(b64decode(plain).buffer); } catch (e) { return Promise.resolve(null); }
+        }
+        return Promise.resolve(null);
       }
       function tryRestoreSession() {
         if (!keepEnabled() || !vaultBlob) return Promise.resolve(false);
         if (keepExpired()) { clearSessionKey(); return Promise.resolve(false); }
-        var rawB64 = null;
-        try { rawB64 = localStorage.getItem(LS_KEEP_KEY) || sessionStorage.getItem(SS_SESSION); } catch (e) { /* noop */ }
-        if (!rawB64) return Promise.resolve(false);
-        return crypto.subtle.importKey("raw", b64decode(rawB64), { name: "AES-GCM" }, true, ["encrypt", "decrypt"])
-          .then(function (vk) {
-            return decryptPayload(vk, vaultBlob).then(function (ents) {
-              vaultKey = vk;
-              entries = ents;
-              return true;
+        return readKeepKeyRaw().then(function (raw) {
+          if (!raw) return false;
+          return crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, true, ["encrypt", "decrypt"])
+            .then(function (vk) {
+              return decryptPayload(vk, vaultBlob).then(function (ents) {
+                vaultKey = vk;
+                entries = ents;
+                return true;
+              });
             });
-          })
-          .catch(function () { clearSessionKey(); return false; });
+        }).catch(function () { clearSessionKey(); return false; });
+      }
+
+      /* ---------- 解錠の試行制限（v5） ----------
+         マスターパスワードの解錠に失敗したら、端末内に失敗回数を
+         記録し、5回を超えたら次に試せるまでの待ち時間を課す
+         （段階的に延長し、上限は30分）。待ち時間の間は、明示の
+         解錠も自動解錠の試行も行わない。成功したらカウンタを
+         リセットする。記録は端末内（localStorage）で、解錠画面の
+         表示中は残り時間を1秒ごとに更新して見せる。
+         なお、この制限はこのアプリの操作に対するもので、保管庫
+         ファイルを取り出して外部で試す行為までは止められない
+         （そちらは PBKDF2 の反復回数が守る）。 */
+      var UNLOCK_FREE_ATTEMPTS = 5;
+      var UNLOCK_MAX_WAIT_MS = 30 * 60 * 1000;
+      var unlockThrottleTimer = null;
+      function unlockGuard() {
+        try {
+          var g = JSON.parse(localStorage.getItem(LS_UNLOCK_GUARD) || "null");
+          if (g && typeof g.fails === "number") return g;
+        } catch (e) { /* noop */ }
+        return { fails: 0, until: 0 };
+      }
+      function unlockWaitMs() {
+        var g = unlockGuard();
+        return Math.max(0, (g.until || 0) - Date.now());
+      }
+      function unlockBackoffMs(fails) {
+        var over = fails - UNLOCK_FREE_ATTEMPTS;
+        if (over < 0) return 0;
+        var sec = Math.min(30 * Math.pow(2, over), UNLOCK_MAX_WAIT_MS / 1000);
+        return sec * 1000;
+      }
+      function recordUnlockFailure() {
+        var g = unlockGuard();
+        g.fails += 1;
+        var wait = unlockBackoffMs(g.fails);
+        g.until = wait ? Date.now() + wait : 0;
+        try { localStorage.setItem(LS_UNLOCK_GUARD, JSON.stringify(g)); } catch (e) { /* noop */ }
+        refreshUnlockThrottleUI();
+      }
+      function resetUnlockGuard() {
+        try { localStorage.removeItem(LS_UNLOCK_GUARD); } catch (e) { /* noop */ }
+        refreshUnlockThrottleUI();
+      }
+      function refreshUnlockThrottleUI() {
+        var el = $("unlock-throttle");
+        if (!el) return;
+        var wait = unlockWaitMs();
+        if (unlockThrottleTimer) { clearInterval(unlockThrottleTimer); unlockThrottleTimer = null; }
+        if (wait <= 0) { el.textContent = ""; return; }
+        var paint = function () {
+          var w = unlockWaitMs();
+          if (w <= 0) {
+            el.textContent = "";
+            if (unlockThrottleTimer) { clearInterval(unlockThrottleTimer); unlockThrottleTimer = null; }
+            return;
+          }
+          var sec = Math.ceil(w / 1000);
+          var label = sec >= 60 ? Math.floor(sec / 60) + "分" + (sec % 60) + "秒" : sec + "秒";
+          el.textContent = "パスワードの入力に複数回失敗したため、あと " + label + " 待ってからお試しください。";
+        };
+        paint();
+        unlockThrottleTimer = setInterval(paint, 1000);
       }
 
       /* ---------- ロック / 自動ロック ---------- */
@@ -992,6 +1166,7 @@
         showError("unlock-error", "");
         refreshWebAuthnUI();
         refreshKeepUI();
+        refreshUnlockThrottleUI();
         setTimeout(function () { $("unlock-pass").focus(); }, 50);
         maybeAutoPromptWebAuthn();
       }
@@ -1962,6 +2137,12 @@
          間違っていた場合は、画面をうるさくしないようエラーは出さない。 */
       function attemptUnlock(pw, explicit) {
         if (unlockBusy || !vaultBlob) return Promise.resolve(false);
+        if (unlockWaitMs() > 0) {
+          /* 試行制限中は、明示・自動のどちらでも試行しない */
+          refreshUnlockThrottleUI();
+          if (explicit) showError("unlock-error", "しばらく待ってからお試しください。");
+          return Promise.resolve(false);
+        }
         unlockBusy = true;
         var btn = $("unlock-form").querySelector('button[type="submit"]');
         if (explicit) {
@@ -1975,6 +2156,7 @@
             ? migrateLegacyVault(pw).catch(function () { /* 移行に失敗しても旧形式のまま開ける */ })
             : Promise.resolve();
           return mig.then(function () {
+            resetUnlockGuard();
             unlockBusy = false;
             if (explicit) {
               btn.disabled = false;
@@ -1986,6 +2168,7 @@
             return true;
           });
         }).catch(function () {
+          recordUnlockFailure();
           unlockBusy = false;
           if (explicit) {
             btn.disabled = false;
@@ -2010,6 +2193,7 @@
         clearTimeout(autoUnlockTimer);
         autoUnlockTimer = setTimeout(function () {
           if (!vaultBlob || vaultKey || unlockBusy) return;
+          if (unlockWaitMs() > 0) return;
           if ($("screen-unlock").classList.contains("hidden")) return;
           var pw = $("unlock-pass").value;
           if (!pw || pw === autoTriedPw) return;
@@ -2169,6 +2353,7 @@
         showScreen("screen-unlock");
         refreshWebAuthnUI();
         refreshKeepUI();
+        refreshUnlockThrottleUI();
         tryRestoreSession().then(function (restored) {
           if (restored) {
             enterApp();
