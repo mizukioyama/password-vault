@@ -344,7 +344,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 7.5-2"/><circle cx="12" cy="15.5" r="1.6" fill="currentColor" stroke="none"/></svg>
           </div>
           <h1 id="unlock-title">保管庫はロック中です</h1>
-          <p class="gate-sub">マスターパスワードを入力して解除してください。</p>
+          <p class="gate-sub">マスターパスワードを入力して解除してください。ログイン状態の保持が有効な間は、次回から自動で開きます。</p>
           <div class="error" id="unlock-error" role="alert"></div>
           <form id="unlock-form" novalidate>
             <div class="field">
@@ -354,12 +354,12 @@
                 <button type="button" class="btn" data-toggle-vis="unlock-pass" aria-label="パスワードの表示を切り替え">表示</button>
               </div>
             </div>
-            <label class="keep-check"><input type="checkbox" id="keep-session-unlock" /><span>リロードしてもログイン状態を保つ<span class="keep-note">保持中は、画面を離れてもロックされず、この端末を触れる人がそのまま保管庫を開けます。共用端末では有効にしないでください。タブ／ブラウザを閉じると保持は終わります（無操作が続いた場合は自動ロックの設定に従います）。</span></span></label>
+            <label class="keep-check"><input type="checkbox" id="keep-session-unlock" checked /><span>ログイン状態を保つ（次回から自動で開く）<span class="keep-note">有効な間は、リロードや閉じて開き直しても、自動ロックの時間を過ぎていなければそのまま開きます。保持中はこの端末を触れる人がそのまま保管庫を開け、端末の保存データにアクセスできる攻撃者には開かれる可能性があります。マスターパスワードや指紋の強さとは別の仕組みです。共用端末では無効にしてください。</span></span></label>
             <button type="submit" class="btn btn-primary btn-block">ロックを解除</button>
             <p style="font-size:12px; color:var(--ink-2); margin:10px 0 0;">パスワードを入力すると、入力が止まったタイミングで自動で解除を試みます。ボタンや Enter でも解除できます。</p>
           </form>
           <div id="webauthn-unlock-box" class="hidden" style="margin-top:14px;">
-            <button type="button" class="btn btn-block" id="btn-webauthn-unlock">指紋認証で解除する</button>
+            <button type="button" class="btn btn-primary btn-block" id="btn-webauthn-unlock">指紋認証で解除する</button>
             <p style="font-size:12px; color:var(--ink-2); margin:8px 0 0;">この端末に登録した指紋・顔認証・Windows Hello などで解除します。使えない場合はマスターパスワードで解除してください。</p>
             <div class="error" id="webauthn-error" role="alert"></div>
           </div>
@@ -407,7 +407,7 @@
               <option value="0">しない</option>
             </select>
           </label>
-          <label class="keep-check keep-check-inline" title="保持中は、この端末を触れる人がそのまま開けます。共用端末では有効にしないでください。タブ／ブラウザを閉じると保持は終わります。"><input type="checkbox" id="keep-session-app" /> リロードしてもログイン状態を保つ</label>
+          <label class="keep-check keep-check-inline" title="保持中は、この端末を触れる人がそのまま開けます。端末の保存データにアクセスできる攻撃者には開かれる可能性があります。共用端末では無効にしてください。"><input type="checkbox" id="keep-session-app" checked /> ログイン状態を保つ（自動で開く）</label>
           <button type="button" class="btn btn-primary" id="btn-add">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
             追加する
@@ -598,10 +598,16 @@
            旧形式（v1）はマスターパスワードで開いたときに v2 へ自動移行する。
          - 指紋解錠（WebAuthn）の設計と限界は、下の指紋認証セクションの
            コメントを参照。指紋はマスターパスワードの代わりにはならない。
-         - 「リロードしてもログイン状態を保つ」を有効にした場合だけ、解錠鍵を
-           sessionStorage に置き、リロード後も解錠状態を続ける。タブ／ブラウザを
-           閉じれば消える範囲に留め、localStorage に鍵を恒常保存はしない。
-           保持中は画面を離れてもロックしない（自動ロックの無操作設定は有効）。
+         - 「ログイン状態を保つ」は既定で有効（自分専用端末での利便性を
+           優先した瑞樹の選択、2026-11-30 v4）。有効な間は解錠鍵を
+           localStorage にも置き、リロードだけでなく閉じて開き直しても
+           自動で開く。ただし最終操作から自動ロック設定の時間を超えて
+           いたら自動では開かない。保持中は画面を離れてもロックしない
+           （自動ロックの無操作設定は有効で、発動時は保持鍵も消す）。
+           正直な限界: 保持中は、端末の保存データにアクセスできる攻撃者
+           にはマスターパスワードなしで開かれる可能性がある。これは
+           マスターパスワードや指紋（PRF方式）の強さとは別の、利便性の
+           ための仕組みであり、共用端末では無効にするよう UI に明記する。
          - 解錠画面では、パスワードの入力が止まると自動で解錠を試みる
            （ボタンを押さなくても、入力が正しければそのまま開く）。
          - Drive同期で送受信するのは暗号化済みファイルのみ。
@@ -619,8 +625,10 @@
       var LS_SYNCED = "mvault.drive.synced";      // 最後に同期が一致した版 { revision, updatedAt }
       var LS_CONFLICT = "mvault.drive.conflict";  // 競合コピー（Drive側の暗号化blob）
       var LS_WEBAUTHN = "mvault.webauthn.v1";     // 指紋解錠の登録情報（この端末専用。保管庫本体・Drive・バックアップには含めない）
-      var LS_KEEP = "mvault.keepSession";         // 「リロードしてもログイン状態を保つ」設定（端末ごと、localStorage）
-      var SS_SESSION = "mvault.session.v1";       // 保持ONのときだけ置く解錠鍵（sessionStorage。タブ／ブラウザを閉じると消える）
+      var LS_KEEP = "mvault.keepSession.v2";      // 「ログイン状態を保つ」設定（端末ごと）。v2キーで既定ON化し、v3時代のOFF保存を引き継がない
+      var SS_SESSION = "mvault.session.v1";       // 保持ONのとき置く解錠鍵（sessionStorage。タブ／ブラウザを閉じると消える）
+      var LS_KEEP_KEY = "mvault.keepKey.v1";      // 保持ONのとき置く解錠鍵（localStorage。閉じて開き直しても自動で開くため）
+      var LS_LAST_ACTIVE = "mvault.lastActive.v1"; // 最終操作時刻（自動ロック時間を超えたら自動で開かない判定に使う）
 
       /* ---------- 状態（メモリ内のみ） ---------- */
       var vaultBlob = null;      // { salt, iv, data } 暗号化済み保管庫
@@ -638,6 +646,8 @@
       var autoUnlockTimer = null;
       var autoTriedPw = null;
       var lastAutoAttemptAt = 0;
+      var lastTouchWrite = 0;
+      var waAutoPrompted = false;
 
       /* ---------- DOM ---------- */
       function $(id) { return document.getElementById(id); }
@@ -881,31 +891,37 @@
         $("gen-len-val").textContent = $("gen-length").value;
       }
 
-      /* ---------- リロード時のログイン保持 ----------
-         瑞樹の希望（2026-11-30）: リロードしてもログイン状態を保てるように。
-         安全性との両立のための線引き:
-         - 保持は本人がチェックを入れた場合だけ有効（既定は無効）。
-         - 解錠鍵（VK）の置き場所は sessionStorage のみ。タブ／ブラウザを
-           閉じれば消える。localStorage には鍵を恒常保存しない
-           （localStorage に残るのは「保持するかどうか」の設定だけ）。
+      /* ---------- ログイン保持 ----------
+         瑞樹の希望（2026-11-30）: リロードでログイン画面に戻るのが
+         不便なので、ログイン状態を保てるように。v3 では任意設定・
+         既定OFF・sessionStorage のみだったため体感が変わらなかった。
+         v4 の線引き（瑞樹は自分専用端末で使う前提、利便性を優先）:
+         - 保持は既定で有効。チェックを外せば従来どおり
+           （リロードで解錠画面）になる。
+         - 保持ONのときは解錠鍵（VK）を localStorage にも置き、
+           リロードだけでなく、閉じて開き直しても自動で開く。
+         - ただし無期限には開けない: 最終操作から自動ロック設定の
+           時間（既定5分）を超えていたら自動では開かず解錠画面を出す。
+           自動ロック設定が「しない」の場合はこの時間判定をしない。
          - 保持中は visibilitychange（画面を離れた）でロックしない。
-           ただし自動ロック（無操作時間）は保持中も有効で、発動したら
-           セッション鍵も消す。手動ロックでも同様に消す。
-         - 正直な限界: 保持中は、このタブを開ける人（端末を触れる人・
-           ブラウザの保存データを取り出せる攻撃者）はマスターパスワード
-           なしで保管庫を開ける。だから共用端末では有効にしないよう
-           UI に注意書きを出している。 */
+           自動ロック（無操作時間）は保持中も有効で、発動したら
+           保持鍵も消す。手動ロックでも同様に消す。
+         - 正直な限界: 保持中は、端末の保存データにアクセスできる
+           攻撃者（および端末を触れる人）はマスターパスワードなしで
+           保管庫を開ける可能性がある。これはマスターパスワードや
+           指紋（PRF方式）の強さとは別の仕組みで、瑞樹が利便性を
+           選んだ結果として、UI と仕様書に明記している。 */
       function keepEnabled() {
-        try { return localStorage.getItem(LS_KEEP) === "1"; } catch (e) { return false; }
+        /* 未設定なら既定で有効。OFF は "0" が保存されている場合だけ。 */
+        try { return localStorage.getItem(LS_KEEP) !== "0"; } catch (e) { return true; }
       }
       function clearSessionKey() {
         try { sessionStorage.removeItem(SS_SESSION); } catch (e) { /* noop */ }
+        try { localStorage.removeItem(LS_KEEP_KEY); } catch (e) { /* noop */ }
+        try { localStorage.removeItem(LS_LAST_ACTIVE); } catch (e) { /* noop */ }
       }
       function setKeepEnabled(on) {
-        try {
-          if (on) localStorage.setItem(LS_KEEP, "1");
-          else localStorage.removeItem(LS_KEEP);
-        } catch (e) { /* noop */ }
+        try { localStorage.setItem(LS_KEEP, on ? "1" : "0"); } catch (e) { /* noop */ }
         if (!on) clearSessionKey();
         refreshKeepUI();
       }
@@ -916,16 +932,35 @@
         var a = $("keep-session-app");
         if (a) a.checked = on;
       }
+      function touchLastActive() {
+        try { localStorage.setItem(LS_LAST_ACTIVE, String(Date.now())); } catch (e) { /* noop */ }
+      }
+      function lastActiveAt() {
+        try { return parseInt(localStorage.getItem(LS_LAST_ACTIVE) || "0", 10) || 0; } catch (e) { return 0; }
+      }
+      /* 最終操作から自動ロック設定の時間を超えていたら、自動では開かない。
+         設定が「しない」(0) の場合は時間判定をしない。 */
+      function keepExpired() {
+        var sec = parseInt($("autolock-select").value, 10);
+        if (!sec) return false;
+        var last = lastActiveAt();
+        if (!last) return true;
+        return (Date.now() - last) > sec * 1000;
+      }
       function saveSessionKey() {
         if (!keepEnabled() || !vaultKey) return;
         crypto.subtle.exportKey("raw", vaultKey).then(function (raw) {
-          try { sessionStorage.setItem(SS_SESSION, b64encode(raw)); } catch (e) { /* noop */ }
+          var b64 = b64encode(raw);
+          try { sessionStorage.setItem(SS_SESSION, b64); } catch (e) { /* noop */ }
+          try { localStorage.setItem(LS_KEEP_KEY, b64); } catch (e) { /* noop */ }
+          touchLastActive();
         }).catch(function () { /* 取り出せない鍵（旧形式のKEK等）では保持しない */ });
       }
       function tryRestoreSession() {
         if (!keepEnabled() || !vaultBlob) return Promise.resolve(false);
+        if (keepExpired()) { clearSessionKey(); return Promise.resolve(false); }
         var rawB64 = null;
-        try { rawB64 = sessionStorage.getItem(SS_SESSION); } catch (e) { /* noop */ }
+        try { rawB64 = localStorage.getItem(LS_KEEP_KEY) || sessionStorage.getItem(SS_SESSION); } catch (e) { /* noop */ }
         if (!rawB64) return Promise.resolve(false);
         return crypto.subtle.importKey("raw", b64decode(rawB64), { name: "AES-GCM" }, true, ["encrypt", "decrypt"])
           .then(function (vk) {
@@ -941,6 +976,7 @@
       /* ---------- ロック / 自動ロック ---------- */
       function lockVault() {
         clearSessionKey();
+        waAutoPrompted = false;
         autoTriedPw = null;
         vaultKey = null;
         entries = null;
@@ -957,6 +993,7 @@
         refreshWebAuthnUI();
         refreshKeepUI();
         setTimeout(function () { $("unlock-pass").focus(); }, 50);
+        maybeAutoPromptWebAuthn();
       }
       function armAutoLock() {
         clearTimeout(lockTimer);
@@ -969,7 +1006,10 @@
       }
       ["pointerdown", "keydown"].forEach(function (ev) {
         document.addEventListener(ev, function () {
-          if (vaultKey) armAutoLock();
+          if (!vaultKey) return;
+          armAutoLock();
+          var now = Date.now();
+          if (now - lastTouchWrite > 5000) { lastTouchWrite = now; touchLastActive(); }
         }, { passive: true });
       });
       /* 画面を離れた（タブ・アプリが背面になった）らロックする。
@@ -1122,6 +1162,7 @@
         refreshWebAuthnUI();
         refreshKeepUI();
         saveSessionKey();
+        touchLastActive();
         refreshStatus();
         renderChips();
         renderList();
@@ -1535,7 +1576,7 @@
           toast("指紋認証を登録できませんでした。キャンセルされたか、この端末が対応していない可能性があります。");
         });
       }
-      function waUnlock() {
+      function waUnlock(auto) {
         var rec = waRecord();
         if (!rec || !vaultBlob) return;
         if (vaultBlob.version !== 2 || !vaultBlob.wrappedKey) {
@@ -1566,12 +1607,29 @@
           });
         }).catch(function (err) {
           btn.disabled = false;
+          if (auto) return; /* 自動で促した場合は静かに失敗する（ボタンは残る） */
           if (err && err.message === "prf-unavailable") {
             showError("webauthn-error", "この環境では PRF（認証器の秘密）を取得できませんでした。マスターパスワードで解除するか、指紋を登録し直してください。");
           } else {
             showError("webauthn-error", "指紋認証で解除できませんでした。マスターパスワードで解除してください。（保管庫が別のものに置き換わった場合は、指紋の再登録が必要です）");
           }
         });
+      }
+      /* 解錠画面が表示されたら、指紋登録済みで対応環境の場合に限り、
+         自動で1回だけ指紋認証を促す。ブラウザのユーザー操作要件などで
+         失敗した場合は静かに諦め、「指紋認証で解除する」ボタン
+         （主要ボタン）から手動で開ける。連続リトライはしない。 */
+      function maybeAutoPromptWebAuthn() {
+        if (waAutoPrompted) return;
+        if (!vaultBlob || vaultBlob.version !== 2) return;
+        if (!waSupported()) return;
+        if (!waRecord()) return;
+        waAutoPrompted = true;
+        setTimeout(function () {
+          if (vaultKey) return;
+          if ($("screen-unlock").classList.contains("hidden")) return;
+          waUnlock(true);
+        }, 400);
       }
       function waDisable() {
         openConfirm({
@@ -1971,7 +2029,7 @@
         setKeepEnabled(this.checked);
         if (this.checked) {
           saveSessionKey();
-          toast("リロードしてもログイン状態を保ちます（タブ／ブラウザを閉じるまで）。");
+          toast("ログイン状態を保ちます（閉じて開き直しても自動で開きます）。");
         }
       });
 
@@ -2042,6 +2100,7 @@
               localStorage.removeItem(LS_CONFLICT);
               localStorage.removeItem(LS_WEBAUTHN);
               localStorage.removeItem(LS_KEEP);
+              localStorage.removeItem("mvault.keepSession");
               clearSessionKey();
             } catch (e) { /* noop */ }
             vaultBlob = null;
@@ -2105,8 +2164,8 @@
         $("setup-form").querySelector('button[type="submit"]').disabled = true;
       } else if (storedVault) {
         /* 端末に暗号化済み保管庫が残っている場合は解錠画面から始める。
-           ただし「リロードしてもログイン状態を保つ」が有効で、このタブの
-           セッションに解錠鍵が残っていれば、そのまま開く。 */
+           ただし「ログイン状態を保つ」が有効（既定）で保持鍵が残っており、
+           最終操作から自動ロック時間を過ぎていなければ、そのまま開く。 */
         showScreen("screen-unlock");
         refreshWebAuthnUI();
         refreshKeepUI();
@@ -2116,6 +2175,7 @@
             toast("ログイン状態を保持していたため、そのまま開きました。");
           } else {
             setTimeout(function () { $("unlock-pass").focus(); scheduleAutoUnlock(); }, 50);
+            maybeAutoPromptWebAuthn();
           }
         });
       } else {
