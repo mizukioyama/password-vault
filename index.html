@@ -1,0 +1,1639 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="マスターパスワード1つで開く、端末内で暗号化する自分専用のパスワード保管庫です。" />
+    <meta name="theme-color" content="#17573e" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#10130f" media="(prefers-color-scheme: dark)" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="パスワード保管庫" />
+    <meta name="application-name" content="パスワード保管庫" />
+    <link rel="manifest" href="assets/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png" />
+    <link rel="apple-touch-icon" href="assets/icon-192.png" />
+    <title>パスワード保管アプリ</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: #f2f1ec;
+        --surface: #ffffff;
+        --surface-2: #e9e7de;
+        --ink: #1d2420;
+        --ink-2: #5b665f;
+        --line: #d7d4c8;
+        --accent: #17573e;
+        --accent-strong: #0f4230;
+        --accent-ink: #ffffff;
+        --gold: #a87b23;
+        --danger: #b3372c;
+        --danger-bg: #f9ecea;
+        --ok-bg: #e7f0ea;
+        --shadow: 0 10px 30px rgba(23, 32, 26, 0.12);
+        --radius: 10px;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #10130f;
+          --surface: #1a1e19;
+          --surface-2: #232823;
+          --ink: #e9ece6;
+          --ink-2: #9aa79d;
+          --line: #333a32;
+          --accent: #3f9e73;
+          --accent-strong: #57b98a;
+          --accent-ink: #0c130e;
+          --gold: #d3a94f;
+          --danger: #e07a6d;
+          --danger-bg: #33201d;
+          --ok-bg: #1d2b21;
+          --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Noto Sans JP", system-ui, sans-serif;
+        font-size: 15px;
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+      }
+      button, input, select, textarea { font: inherit; color: inherit; }
+      button { cursor: pointer; }
+      :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+      .wrap { max-width: 880px; margin: 0 auto; padding: 20px 16px 64px; }
+
+      /* ---------- Buttons ---------- */
+      .btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        min-height: 44px; padding: 10px 18px;
+        border-radius: var(--radius); border: 1px solid var(--line);
+        background: var(--surface); color: var(--ink);
+        font-weight: 500; text-decoration: none;
+      }
+      .btn:active { transform: scale(0.98); }
+      .btn svg { width: 18px; height: 18px; flex: none; }
+      .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+      .btn-primary:hover { background: var(--accent-strong); }
+      .btn-ghost { background: transparent; border-color: transparent; color: var(--ink-2); }
+      .btn-ghost:hover { color: var(--ink); background: var(--surface-2); }
+      .btn-danger { color: var(--danger); border-color: var(--line); }
+      .btn-danger:hover { background: var(--danger-bg); }
+      .btn-block { width: 100%; }
+      .icon-btn {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 40px; height: 40px; min-height: 40px; padding: 0;
+        border-radius: 8px; border: 1px solid transparent;
+        background: transparent; color: var(--ink-2);
+      }
+      .icon-btn:hover { background: var(--surface-2); color: var(--ink); }
+      .icon-btn svg { width: 19px; height: 19px; }
+
+      /* ---------- Lock / setup screens ---------- */
+      .gate { max-width: 460px; margin: 6vh auto 0; }
+      .gate-card {
+        background: var(--surface); border: 1px solid var(--line);
+        border-radius: 16px; padding: 32px 28px 28px; box-shadow: var(--shadow);
+      }
+      .gate-mark {
+        width: 60px; height: 60px; border-radius: 50%;
+        background: var(--ok-bg); color: var(--accent);
+        display: flex; align-items: center; justify-content: center; margin-bottom: 18px;
+      }
+      .gate-mark svg { width: 30px; height: 30px; }
+      h1 {
+        font-family: "Shippori Mincho", serif; font-weight: 700;
+        font-size: 26px; line-height: 1.4; margin: 0 0 8px;
+      }
+      .gate-sub { color: var(--ink-2); margin: 0 0 22px; font-size: 14px; }
+      .field { margin-bottom: 16px; }
+      .field label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+      .field .hint { font-size: 12px; color: var(--ink-2); margin-top: 5px; }
+      .input, select.input, textarea.input {
+        width: 100%; min-height: 44px; padding: 10px 12px;
+        border: 1px solid var(--line); border-radius: var(--radius);
+        background: var(--surface); color: var(--ink);
+      }
+      textarea.input { min-height: 76px; resize: vertical; }
+      .input::placeholder { color: var(--ink-2); opacity: 0.7; }
+      .pass-row { display: flex; gap: 8px; }
+      .pass-row .input { flex: 1; min-width: 0; }
+      .mono { font-family: "IBM Plex Mono", monospace; letter-spacing: 0.02em; }
+      .meter { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; margin-top: 8px; }
+      .meter > div { height: 100%; width: 0%; background: var(--danger); transition: width 0.2s ease, background 0.2s ease; }
+      .meter-label { font-size: 12px; color: var(--ink-2); margin-top: 5px; min-height: 1.4em; }
+      .error {
+        display: none; background: var(--danger-bg); color: var(--danger);
+        border-radius: var(--radius); padding: 10px 12px; font-size: 13.5px; margin-bottom: 14px;
+      }
+      .error.show { display: block; }
+      .gate-alt { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
+      .gate-alt p { font-size: 13px; color: var(--ink-2); margin: 0 0 10px; }
+      .security-notes { margin-top: 22px; font-size: 13px; color: var(--ink-2); }
+      .security-notes h2 { font-size: 13px; color: var(--ink); margin: 0 0 8px; font-weight: 700; }
+      .security-notes ul { margin: 0; padding-left: 18px; }
+      .security-notes li { margin-bottom: 4px; }
+
+      /* ---------- App screen ---------- */
+      .app-head {
+        display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+        padding: 8px 0 16px; border-bottom: 2px solid var(--ink); margin-bottom: 18px;
+      }
+      .app-title { font-family: "Shippori Mincho", serif; font-size: 24px; font-weight: 700; margin: 0; }
+      .app-status { font-size: 12.5px; color: var(--ink-2); margin-top: 2px; display: flex; align-items: center; gap: 6px; }
+      .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+      .head-actions { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+      .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+      .search-box { position: relative; flex: 1 1 220px; }
+      .search-box svg {
+        position: absolute; left: 11px; top: 50%; transform: translateY(-50%);
+        width: 17px; height: 17px; color: var(--ink-2); pointer-events: none;
+      }
+      .search-box .input { padding-left: 36px; }
+      .autolock { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
+      .autolock select { min-height: 44px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+      .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+      .chip {
+        min-height: 38px; padding: 6px 14px; border-radius: 999px;
+        border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); font-size: 13.5px;
+      }
+      .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); font-weight: 700; }
+
+      .entry {
+        background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+        padding: 16px 16px 12px; margin-bottom: 12px;
+      }
+      .entry-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+      .entry-name { font-weight: 700; font-size: 16.5px; margin: 0; word-break: break-all; }
+      .entry-name a { color: var(--accent); font-size: 13px; font-weight: 500; margin-left: 8px; white-space: nowrap; }
+      .cat-tag {
+        flex: none; font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em;
+        background: var(--surface-2); color: var(--ink-2);
+        border-radius: 999px; padding: 3px 10px; margin-top: 2px;
+      }
+      .cred { margin-top: 10px; border-top: 1px dashed var(--line); }
+      .cred-row { display: flex; align-items: center; gap: 8px; padding: 8px 0 2px; }
+      .cred-row + .cred-row { padding-top: 2px; }
+      .cred-label { width: 76px; flex: none; font-size: 12px; color: var(--ink-2); font-weight: 700; }
+      .cred-value { flex: 1; min-width: 0; font-size: 14.5px; word-break: break-all; }
+      .cred-actions { display: flex; gap: 2px; flex: none; }
+      .cred-actions .icon-btn { width: 38px; height: 38px; min-height: 38px; }
+      .entry-memo { font-size: 13px; color: var(--ink-2); margin: 10px 0 2px; white-space: pre-wrap; word-break: break-word; }
+      .entry-foot { display: flex; justify-content: flex-end; gap: 4px; margin-top: 6px; }
+      .entry-foot .btn { min-height: 38px; padding: 6px 12px; font-size: 13.5px; }
+
+      .empty {
+        border: 1.5px dashed var(--line); border-radius: 12px; padding: 36px 20px;
+        text-align: center; color: var(--ink-2);
+      }
+      .empty p { margin: 0 0 14px; }
+      .count-line { font-size: 13px; color: var(--ink-2); margin: 0 0 10px; }
+      .backup-bar {
+        margin-top: 26px; background: var(--surface); border: 1px solid var(--line);
+        border-radius: 12px; padding: 16px;
+      }
+      .backup-bar h2 { font-size: 14.5px; margin: 0 0 6px; }
+      .backup-bar p { font-size: 13px; color: var(--ink-2); margin: 0 0 12px; }
+      .backup-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+      .backup-actions .btn { min-height: 42px; font-size: 14px; }
+      .entry-dates { font-size: 11.5px; color: var(--ink-2); margin-top: 8px; }
+      .caution {
+        background: var(--ok-bg); border-radius: var(--radius);
+        padding: 12px 14px; font-size: 13.5px; margin-bottom: 16px;
+      }
+      .caution strong { display: block; margin-bottom: 2px; }
+
+      /* ---------- Sync panel ---------- */
+      .sync-bar {
+        margin-top: 14px; background: var(--surface); border: 1px solid var(--line);
+        border-radius: 12px; padding: 16px;
+      }
+      .sync-bar h2 { font-size: 14.5px; margin: 0 0 6px; }
+      .sync-bar p { font-size: 13px; color: var(--ink-2); margin: 0 0 12px; }
+      .sync-bar .field { margin-bottom: 12px; }
+      .sync-status { font-size: 13px; margin: 10px 0 0; min-height: 1.5em; }
+      .sync-steps { font-size: 13px; color: var(--ink-2); margin: 0 0 12px; padding-left: 20px; }
+      .sync-steps li { margin-bottom: 5px; }
+      .sync-steps code { font-family: "IBM Plex Mono", monospace; font-size: 12px; word-break: break-all; }
+      .conflict-box {
+        border: 1.5px solid var(--gold); border-radius: var(--radius);
+        padding: 14px; margin-top: 14px;
+      }
+      .conflict-box h3 { font-size: 14px; margin: 0 0 6px; }
+      .conflict-box p { margin: 0 0 12px; }
+      .conflict-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+      .conflict-actions .btn { min-height: 44px; font-size: 13.5px; }
+
+      /* ---------- スマホ：コピー操作を押しやすく ---------- */
+      @media (max-width: 640px) {
+        .cred-actions { gap: 6px; }
+        .cred-actions .icon-btn { width: 46px; height: 46px; min-height: 46px; }
+        .cred-actions .icon-btn svg { width: 21px; height: 21px; }
+        .entry-foot .btn { min-height: 44px; padding: 8px 16px; }
+        .head-actions .btn { min-height: 44px; }
+      }
+
+      /* ---------- Modal ---------- */
+      .overlay {
+        position: fixed; inset: 0; background: rgba(10, 14, 11, 0.55);
+        display: none; align-items: flex-end; justify-content: center; z-index: 50;
+      }
+      .overlay.open { display: flex; }
+      .modal {
+        background: var(--surface); width: 100%; max-width: 560px; max-height: 92svh;
+        overflow-y: auto; border-radius: 18px 18px 0 0; padding: 24px 20px 28px;
+      }
+      @media (min-width: 640px) {
+        .overlay { align-items: center; padding: 20px; }
+        .modal { border-radius: 16px; }
+      }
+      .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+      .modal-head h2 { font-family: "Shippori Mincho", serif; font-size: 20px; margin: 0; }
+      .gen-box { background: var(--surface-2); border-radius: var(--radius); padding: 14px; margin-top: 8px; display: none; }
+      .gen-box.open { display: block; }
+      .gen-output {
+        font-size: 16px; word-break: break-all; background: var(--surface);
+        border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; min-height: 46px;
+      }
+      .gen-opts { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 10px 0 14px; font-size: 14px; }
+      .gen-opts label { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; cursor: pointer; }
+      .gen-opts input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
+      .gen-len { display: flex; align-items: center; gap: 12px; font-size: 13.5px; }
+      .gen-len input[type="range"] { flex: 1; accent-color: var(--accent); min-height: 36px; }
+      .modal-actions { display: flex; gap: 10px; margin-top: 20px; }
+      .modal-actions .btn { flex: 1; }
+
+      /* ---------- Toast ---------- */
+      .toast {
+        position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 16px);
+        background: var(--ink); color: var(--bg); border-radius: 10px;
+        padding: 12px 18px; font-size: 14px; opacity: 0; pointer-events: none;
+        transition: opacity 0.2s ease, transform 0.2s ease; z-index: 80; max-width: calc(100vw - 32px); text-align: center;
+      }
+      .toast.show { opacity: 1; transform: translate(-50%, 0); }
+      .hidden { display: none !important; }
+      @media (prefers-reduced-motion: reduce) {
+        * { transition: none !important; }
+        .btn:active { transform: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+
+      <!-- ===== 初回設定 ===== -->
+      <section id="screen-setup" class="gate hidden" aria-labelledby="setup-title">
+        <div class="gate-card">
+          <div class="gate-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.6" fill="currentColor" stroke="none"/></svg>
+          </div>
+          <h1 id="setup-title">マスターパスワードを作成</h1>
+          <p class="gate-sub">保管庫の鍵はこの1つだけです。すべてのID・パスワードは、このパスワードから作った鍵で暗号化されます。忘れると復旧できないため、紙など安全な場所にも控えてください。</p>
+          <div class="caution"><strong>最初はダミーで試してください</strong>使い心地を確認するまでは、本物のパスワードではなく、ダミーの情報で作成・追加・コピーの操作を試してください。</div>
+          <div class="error" id="setup-error" role="alert"></div>
+          <form id="setup-form" novalidate>
+            <div class="field">
+              <label for="setup-pass">マスターパスワード（12文字以上推奨）</label>
+              <div class="pass-row">
+                <input class="input mono" id="setup-pass" type="password" autocomplete="new-password" placeholder="新しいマスターパスワード" />
+                <button type="button" class="btn" data-toggle-vis="setup-pass" aria-label="パスワードの表示を切り替え">表示</button>
+              </div>
+              <div class="meter" aria-hidden="true"><div id="setup-meter-bar"></div></div>
+              <div class="meter-label" id="setup-meter-label"></div>
+            </div>
+            <div class="field">
+              <label for="setup-pass2">確認のためもう一度入力</label>
+              <input class="input mono" id="setup-pass2" type="password" autocomplete="new-password" placeholder="同じパスワードを再入力" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">保管庫を作成する</button>
+          </form>
+          <div class="gate-alt">
+            <p>すでに暗号化バックアップファイルをお持ちの場合は、こちらから読み込めます。</p>
+            <button type="button" class="btn" id="btn-import-setup">バックアップを読み込む</button>
+            <input type="file" id="file-setup" accept=".json,.vault" class="hidden" />
+          </div>
+        </div>
+        <div class="security-notes">
+          <h2>安全の仕組み</h2>
+          <ul>
+            <li>暗号化はこの端末のブラウザ内だけで行われ、平文とマスターパスワードが外部に送信されることはありません。</li>
+            <li>鍵の生成には PBKDF2（SHA-256／60万回）、暗号化には AES-256-GCM を使用します。</li>
+            <li>保管庫は暗号化した状態でこの端末に保存され、ページを閉じても残ります。次回はマスターパスワードで開けます。</li>
+            <li>ブラウザの保存データが消える事故に備えて、暗号化バックアップも別に書き出しておいてください。</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ===== ロック解除 ===== -->
+      <section id="screen-unlock" class="gate hidden" aria-labelledby="unlock-title">
+        <div class="gate-card">
+          <div class="gate-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 7.5-2"/><circle cx="12" cy="15.5" r="1.6" fill="currentColor" stroke="none"/></svg>
+          </div>
+          <h1 id="unlock-title">保管庫はロック中です</h1>
+          <p class="gate-sub">マスターパスワードを入力して解除してください。</p>
+          <div class="error" id="unlock-error" role="alert"></div>
+          <form id="unlock-form" novalidate>
+            <div class="field">
+              <label for="unlock-pass">マスターパスワード</label>
+              <div class="pass-row">
+                <input class="input mono" id="unlock-pass" type="password" autocomplete="current-password" placeholder="マスターパスワード" />
+                <button type="button" class="btn" data-toggle-vis="unlock-pass" aria-label="パスワードの表示を切り替え">表示</button>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">ロックを解除</button>
+          </form>
+          <div class="gate-alt">
+            <p>別のバックアップファイルに切り替える場合は、こちらから読み込めます（現在の保管庫は破棄されます）。</p>
+            <button type="button" class="btn" id="btn-import-unlock">バックアップを読み込む</button>
+            <input type="file" id="file-unlock" accept=".json,.vault" class="hidden" />
+            <p style="margin-top:16px;">この端末の保管庫を完全に消去して、最初から作り直すこともできます。</p>
+            <button type="button" class="btn btn-danger" id="btn-reset-vault">この端末の保管庫を消去</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== 保管庫メイン ===== -->
+      <section id="screen-app" class="hidden" aria-labelledby="app-title">
+        <div class="app-head">
+          <div>
+            <p class="app-title" id="app-title">パスワード保管庫</p>
+            <p class="app-status"><span class="dot" aria-hidden="true"></span><span id="status-text">解除中</span></p>
+          </div>
+          <div class="head-actions">
+            <button type="button" class="btn" id="btn-change-master">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4.5"/><path d="M11.2 11.8 20 3"/><path d="M15.5 7.5l3 3"/></svg>
+              鍵を変更
+            </button>
+            <button type="button" class="btn btn-primary" id="btn-lock">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+              ロックする
+            </button>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+            <input class="input" id="search-input" type="search" placeholder="サービス名・ID・メモで検索" aria-label="検索" />
+          </div>
+          <label class="autolock">自動ロック
+            <select id="autolock-select" aria-label="自動ロックまでの時間">
+              <option value="60">1分</option>
+              <option value="300" selected>5分</option>
+              <option value="900">15分</option>
+              <option value="1800">30分</option>
+              <option value="0">しない</option>
+            </select>
+          </label>
+          <button type="button" class="btn btn-primary" id="btn-add">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            追加する
+          </button>
+        </div>
+
+        <div class="chips" id="chips" role="group" aria-label="カテゴリで絞り込み"></div>
+
+        <p class="count-line" id="count-line"></p>
+        <div id="entry-list"></div>
+        <div class="empty hidden" id="empty-state">
+          <p id="empty-text">まだ何も登録されていません。<br />最初のID・パスワードを追加しましょう。</p>
+          <p style="font-size:13px; margin:0 0 14px;">最初は本物のパスワードではなく、ダミーの情報で操作を試してください。慣れてから本物を移してください。</p>
+          <button type="button" class="btn btn-primary" id="btn-add-empty">追加する</button>
+        </div>
+
+        <div class="backup-bar">
+          <h2>暗号化バックアップ</h2>
+          <p>保管庫は暗号化した状態でこの端末に保存され、ページを閉じても残ります。ただし、ブラウザの保存データが消える事故に備えて、暗号化バックアップファイルも書き出して安全な場所に保管してください。ファイル自体もマスターパスワードで暗号化されているため、そのままでは中身を読めません。</p>
+          <div class="backup-actions">
+            <button type="button" class="btn" id="btn-export">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg>
+              バックアップを書き出す
+            </button>
+            <button type="button" class="btn" id="btn-import-app">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m7 7 5-5 5 5"/><path d="M4 21h16"/></svg>
+              バックアップを読み込む
+            </button>
+            <input type="file" id="file-app" accept=".json,.vault" class="hidden" />
+          </div>
+        </div>
+
+        <div class="sync-bar">
+          <h2>Google Drive同期</h2>
+          <p>暗号化済みの保管庫ファイルだけを Google Drive に置き、PCとスマホで同じ保管庫を使えるようにします。Drive側では中身は読めません。Driveへ送るのは暗号化ファイルのみで、平文やマスターパスワードは送信しません。</p>
+          <div class="field">
+            <label for="drive-client-id">Google OAuth クライアントID（ご自身で作成したもの）</label>
+            <div class="pass-row">
+              <input class="input mono" id="drive-client-id" type="text" placeholder="例：1234567890-xxxx.apps.googleusercontent.com" autocomplete="off" spellcheck="false" />
+              <button type="button" class="btn" id="btn-save-client-id">保存</button>
+            </div>
+            <div class="hint">クライアントIDは秘密情報ではありません。この端末にだけ保存されます。APIキーやクライアントシークレットは入力しないでください（このアプリでは使いません）。</div>
+          </div>
+          <div id="drive-setup-guide">
+            <p style="margin-bottom:8px;">クライアントIDが未設定のため、Driveへの接続は行いません。同期を使うには、ご自身の Google Cloud で次の準備が必要です。</p>
+            <ol class="sync-steps">
+              <li>Google Cloud Console でプロジェクトを作成し、「Google Drive API」を有効化する</li>
+              <li>「認証情報」から OAuth クライアントID（種類：Web アプリケーション）を作成する</li>
+              <li>そのクライアントの「承認済みの JavaScript 生成元」に、このアプリの公開URL（GitHub Pages のURL）を登録する</li>
+              <li>発行されたクライアントIDを上の欄に入力して保存する</li>
+            </ol>
+            <p>設定が終わるまでは、下記の手動の方法でも端末間を移行できます。</p>
+          </div>
+          <div id="drive-actions" class="hidden">
+            <div class="backup-actions">
+              <button type="button" class="btn btn-primary" id="btn-drive-sync">Driveと同期する</button>
+            </div>
+            <p class="sync-status" id="drive-status" role="status"></p>
+          </div>
+          <div class="conflict-box hidden" id="conflict-box">
+            <h3>同期の競合が残っています</h3>
+            <p id="conflict-text">この端末の版と Drive の版が別々に編集されています。どちらも消していません。Drive の版は「競合コピー」としてこの端末に保管中です。使う方を選んでください（自動で混ぜることはしません）。</p>
+            <div class="conflict-actions">
+              <button type="button" class="btn btn-primary" id="btn-conflict-use-local">この端末の版を使う</button>
+              <button type="button" class="btn" id="btn-conflict-use-remote">Driveの版を使う</button>
+              <button type="button" class="btn" id="btn-conflict-export">競合コピーを書き出す</button>
+            </div>
+          </div>
+          <p style="margin-top:14px;">手動の代替手段：暗号化バックアップを書き出し、そのファイルを Google Drive の画面から手動でアップロード／ダウンロードしても端末間を移行できます。同期が使えない場合の予備として使えます。</p>
+        </div>
+      </section>
+    </div>
+
+    <!-- ===== 追加・編集モーダル ===== -->
+    <div class="overlay" id="entry-overlay" role="dialog" aria-modal="true" aria-labelledby="entry-modal-title">
+      <div class="modal">
+        <div class="modal-head">
+          <h2 id="entry-modal-title">新しく追加</h2>
+          <button type="button" class="icon-btn" id="btn-entry-close" aria-label="閉じる">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+        <div class="error" id="entry-error" role="alert"></div>
+        <form id="entry-form" novalidate>
+          <div class="field">
+            <label for="f-name">サービス名 <span aria-hidden="true">＊</span></label>
+            <input class="input" id="f-name" type="text" placeholder="例：Amazon、Gmail、会社のVPN" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="f-user">ID / ユーザー名</label>
+            <input class="input mono" id="f-user" type="text" placeholder="例：mizuki@example.com" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="f-pass">パスワード</label>
+            <div class="pass-row">
+              <input class="input mono" id="f-pass" type="password" placeholder="パスワード" autocomplete="off" />
+              <button type="button" class="btn" data-toggle-vis="f-pass" aria-label="パスワードの表示を切り替え">表示</button>
+              <button type="button" class="btn" id="btn-gen-toggle">生成</button>
+            </div>
+            <div class="meter" aria-hidden="true"><div id="f-meter-bar"></div></div>
+            <div class="meter-label" id="f-meter-label"></div>
+            <div class="gen-box" id="gen-box">
+              <div class="gen-output mono" id="gen-output" aria-live="polite"></div>
+              <div class="gen-len">
+                <span>長さ <strong id="gen-len-val">20</strong> 文字</span>
+                <input type="range" id="gen-length" min="8" max="64" value="20" aria-label="生成するパスワードの長さ" />
+              </div>
+              <div class="gen-opts">
+                <label><input type="checkbox" id="gen-upper" checked /> 英大文字</label>
+                <label><input type="checkbox" id="gen-num" checked /> 数字</label>
+                <label><input type="checkbox" id="gen-sym" checked /> 記号</label>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="btn" id="btn-gen-again">再生成</button>
+                <button type="button" class="btn btn-primary" id="btn-gen-use">このパスワードを使う</button>
+              </div>
+            </div>
+          </div>
+          <div class="field">
+            <label for="f-cat">カテゴリ</label>
+            <select class="input" id="f-cat"></select>
+          </div>
+          <div class="field">
+            <label for="f-url">URL（任意）</label>
+            <input class="input" id="f-url" type="url" placeholder="https://…" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="f-memo">メモ（任意）</label>
+            <textarea class="input" id="f-memo" placeholder="登録メールアドレス、秘密の質問の答えなど"></textarea>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn" id="btn-entry-cancel">キャンセル</button>
+            <button type="submit" class="btn btn-primary">保存する</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ===== 確認モーダル（削除・マスター変更・読み込み） ===== -->
+    <div class="overlay" id="confirm-overlay" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+      <div class="modal">
+        <div class="modal-head">
+          <h2 id="confirm-title">確認</h2>
+          <button type="button" class="icon-btn" id="btn-confirm-close" aria-label="閉じる">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+        <p id="confirm-text" style="margin:0 0 6px;"></p>
+        <div id="confirm-extra"></div>
+        <div class="error" id="confirm-error" role="alert"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn" id="btn-confirm-cancel">キャンセル</button>
+          <button type="button" class="btn btn-primary" id="btn-confirm-ok">OK</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+      "use strict";
+      /* ============================================================
+         パスワード保管庫（本番版）
+         - 暗号化はすべてこのページ内（Web Crypto API）で完結し、
+           平文とマスターパスワードが外部に送信されることはない。
+         - 保管庫は暗号化した状態でこの端末（localStorage）に保存し、
+           ページを閉じても残る。再訪時はマスターパスワードで解錠する。
+         - 鍵生成: PBKDF2 / SHA-256 / 600,000回 → AES-256-GCM
+         - Drive同期で送受信するのは暗号化済みファイルのみ。
+           Google公式スクリプトは、利用者がクライアントIDを設定し
+           接続を開始したときにだけ読み込む。
+         ============================================================ */
+
+      var CATEGORIES = ["すべて", "SNS", "買い物", "仕事", "金融", "メール", "エンタメ", "その他"];
+      var ENTRY_CATEGORIES = CATEGORIES.slice(1);
+      var VERIFY_TEXT = "muse-vault-verify-v1";
+      var PBKDF2_ITERATIONS = 600000;
+      var CLIPBOARD_CLEAR_MS = 30000;
+      var LS_VAULT = "mvault.blob.v1";            // 暗号化済み保管庫（この端末）
+      var LS_CLIENT_ID = "mvault.drive.clientId"; // Drive用クライアントID（秘密情報ではない）
+      var LS_SYNCED = "mvault.drive.synced";      // 最後に同期が一致した版 { revision, updatedAt }
+      var LS_CONFLICT = "mvault.drive.conflict";  // 競合コピー（Drive側の暗号化blob）
+
+      /* ---------- 状態（メモリ内のみ） ---------- */
+      var vaultBlob = null;      // { salt, iv, data } 暗号化済み保管庫
+      var vaultKey = null;       // CryptoKey（解除中のみ保持）
+      var entries = null;        // 復号済みエントリ配列（解除中のみ保持）
+      var editingId = null;
+      var activeCategory = "すべて";
+      var revealedIds = {};      // パスワード表示中エントリ
+      var lockTimer = null;
+      var clipboardTimer = null;
+      var lastCopied = "";
+      var pendingImport = null;  // 読み込み待ちのバックアップ内容
+      var confirmAction = null;
+
+      /* ---------- DOM ---------- */
+      function $(id) { return document.getElementById(id); }
+      function showScreen(name) {
+        ["screen-setup", "screen-unlock", "screen-app"].forEach(function (id) {
+          $(id).classList.toggle("hidden", id !== name);
+        });
+      }
+      function showError(id, msg) {
+        var el = $(id);
+        el.textContent = msg || "";
+        el.classList.toggle("show", !!msg);
+      }
+      var toastTimer = null;
+      function toast(msg) {
+        var t = $("toast");
+        t.textContent = msg;
+        t.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { t.classList.remove("show"); }, 3400);
+      }
+
+      /* ---------- 暗号ユーティリティ ---------- */
+      function b64encode(buf) {
+        var bytes = new Uint8Array(buf), s = "";
+        for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+        return btoa(s);
+      }
+      function b64decode(str) {
+        var s = atob(str), bytes = new Uint8Array(s.length);
+        for (var i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
+        return bytes;
+      }
+      function randomBytes(n) {
+        var b = new Uint8Array(n);
+        crypto.getRandomValues(b);
+        return b;
+      }
+      function deriveKey(password, saltBytes, iterations) {
+        var enc = new TextEncoder();
+        return crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"])
+          .then(function (base) {
+            return crypto.subtle.deriveKey(
+              { name: "PBKDF2", salt: saltBytes, iterations: iterations, hash: "SHA-256" },
+              base,
+              { name: "AES-GCM", length: 256 },
+              false,
+              ["encrypt", "decrypt"]
+            );
+          });
+      }
+      function encryptJSON(key, obj) {
+        var iv = randomBytes(12);
+        var enc = new TextEncoder();
+        return crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key, enc.encode(JSON.stringify(obj)))
+          .then(function (ct) {
+            return { iv: b64encode(iv), data: b64encode(ct) };
+          });
+      }
+      function decryptJSON(key, ivB64, dataB64) {
+        return crypto.subtle.decrypt(
+          { name: "AES-GCM", iv: b64decode(ivB64) }, key, b64decode(dataB64)
+        ).then(function (pt) {
+          return JSON.parse(new TextDecoder().decode(pt));
+        });
+      }
+      /* 保管庫ペイロード: { verify, entries } を丸ごと暗号化する。
+         保存のたびに版番号と更新日時を進め、暗号化した状態で端末に保存する。 */
+      function persistVault() {
+        try { localStorage.setItem(LS_VAULT, JSON.stringify(vaultBlob)); } catch (e) { /* 保存できない環境ではメモリ保持のみ */ }
+      }
+      function loadStoredVault() {
+        try {
+          var raw = localStorage.getItem(LS_VAULT);
+          if (!raw) return null;
+          var blob = JSON.parse(raw);
+          if (!blob || blob.format !== "muse-password-vault" || !blob.salt || !blob.data) return null;
+          return blob;
+        } catch (e) { return null; }
+      }
+      function sealVault() {
+        vaultBlob.revision = (vaultBlob.revision || 0) + 1;
+        vaultBlob.updatedAt = new Date().toISOString();
+        var payload = { verify: VERIFY_TEXT, entries: entries };
+        return encryptJSON(vaultKey, payload).then(function (enc) {
+          vaultBlob.iv = enc.iv;
+          vaultBlob.data = enc.data;
+          persistVault();
+        });
+      }
+      function openVault(password, blob) {
+        return deriveKey(password, b64decode(blob.salt), blob.iterations || PBKDF2_ITERATIONS)
+          .then(function (key) {
+            return decryptJSON(key, blob.iv, blob.data).then(function (payload) {
+              if (!payload || payload.verify !== VERIFY_TEXT || !Array.isArray(payload.entries)) {
+                throw new Error("verify-failed");
+              }
+              return { key: key, entries: payload.entries };
+            });
+          });
+      }
+      function createVault(password) {
+        var salt = randomBytes(16);
+        return deriveKey(password, salt, PBKDF2_ITERATIONS).then(function (key) {
+          vaultKey = key;
+          entries = [];
+          vaultBlob = {
+            format: "muse-password-vault",
+            version: 1,
+            kdf: "PBKDF2-SHA256",
+            iterations: PBKDF2_ITERATIONS,
+            salt: b64encode(salt),
+            iv: "",
+            data: "",
+            revision: 0,
+            updatedAt: new Date().toISOString()
+          };
+          return sealVault();
+        });
+      }
+
+      /* ---------- パスワード強度 ---------- */
+      function charsetSize(pw) {
+        var size = 0;
+        if (/[a-z]/.test(pw)) size += 26;
+        if (/[A-Z]/.test(pw)) size += 26;
+        if (/[0-9]/.test(pw)) size += 10;
+        if (/[^a-zA-Z0-9]/.test(pw)) size += 33;
+        return size;
+      }
+      function strengthOf(pw) {
+        if (!pw) return { bits: 0, label: "", pct: 0, color: "var(--danger)" };
+        var size = charsetSize(pw) || 1;
+        var bits = Math.round(pw.length * Math.log2(size));
+        var label, pct, color;
+        if (bits < 40) { label = "弱い（約" + bits + "ビット）"; pct = 22; color = "var(--danger)"; }
+        else if (bits < 65) { label = "普通（約" + bits + "ビット）"; pct = 48; color = "var(--gold)"; }
+        else if (bits < 100) { label = "強い（約" + bits + "ビット）"; pct = 74; color = "var(--accent)"; }
+        else { label = "非常に強い（約" + bits + "ビット）"; pct = 100; color = "var(--accent)"; }
+        return { bits: bits, label: label, pct: pct, color: color };
+      }
+      function paintMeter(barId, labelId, pw) {
+        var s = strengthOf(pw);
+        var bar = $(barId);
+        bar.style.width = s.pct + "%";
+        bar.style.background = s.color;
+        $(labelId).textContent = pw ? "強さ：" + s.label : "";
+      }
+
+      /* ---------- パスワード生成 ---------- */
+      function generatePassword() {
+        var lower = "abcdefghijkmnopqrstuvwxyz";
+        var upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+        var num = "23456789";
+        var sym = "!@#$%^&*()-_=+[]{};:,.?";
+        var pool = lower;
+        var required = [lower];
+        if ($("gen-upper").checked) { pool += upper; required.push(upper); }
+        if ($("gen-num").checked) { pool += num; required.push(num); }
+        if ($("gen-sym").checked) { pool += sym; required.push(sym); }
+        var len = parseInt($("gen-length").value, 10) || 20;
+        function pick(str) {
+          var arr = new Uint32Array(1);
+          crypto.getRandomValues(arr);
+          return str[arr[0] % str.length];
+        }
+        var chars = required.map(pick);
+        while (chars.length < len) chars.push(pick(pool));
+        /* Fisher-Yates シャッフル */
+        var rnd = new Uint32Array(chars.length);
+        crypto.getRandomValues(rnd);
+        for (var i = chars.length - 1; i > 0; i--) {
+          var j = rnd[i] % (i + 1);
+          var tmp = chars[i]; chars[i] = chars[j]; chars[j] = tmp;
+        }
+        return chars.join("");
+      }
+      function refreshGenerator() {
+        $("gen-output").textContent = generatePassword();
+        $("gen-len-val").textContent = $("gen-length").value;
+      }
+
+      /* ---------- ロック / 自動ロック ---------- */
+      function lockVault() {
+        vaultKey = null;
+        entries = null;
+        revealedIds = {};
+        editingId = null;
+        closeOverlay("entry-overlay");
+        closeOverlay("confirm-overlay");
+        $("search-input").value = "";
+        activeCategory = "すべて";
+        clearTimeout(lockTimer);
+        showScreen("screen-unlock");
+        $("unlock-pass").value = "";
+        showError("unlock-error", "");
+        setTimeout(function () { $("unlock-pass").focus(); }, 50);
+      }
+      function armAutoLock() {
+        clearTimeout(lockTimer);
+        var sec = parseInt($("autolock-select").value, 10);
+        if (!sec || !vaultKey) return;
+        lockTimer = setTimeout(function () {
+          lockVault();
+          toast("自動ロックしました。");
+        }, sec * 1000);
+      }
+      ["pointerdown", "keydown"].forEach(function (ev) {
+        document.addEventListener(ev, function () {
+          if (vaultKey) armAutoLock();
+        }, { passive: true });
+      });
+      /* 画面を離れた（タブ・アプリが背面になった）らロックする */
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden && vaultKey) {
+          lockVault();
+          toast("画面を離れたためロックしました。");
+        }
+      });
+
+      /* ---------- クリップボード ---------- */
+      function copyText(text, label) {
+        if (!text) { toast(label + "が登録されていません。"); return; }
+        function done() {
+          lastCopied = text;
+          toast(label + "をコピーしました。30秒後にクリップボードを消去します。");
+          clearTimeout(clipboardTimer);
+          clipboardTimer = setTimeout(clearClipboard, CLIPBOARD_CLEAR_MS);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done).catch(function () { fallbackCopy(text); done(); });
+        } else {
+          fallbackCopy(text);
+          done();
+        }
+      }
+      function fallbackCopy(text) {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand("copy"); } catch (e) { /* noop */ }
+        document.body.removeChild(ta);
+      }
+      function clearClipboard() {
+        if (!lastCopied) return;
+        function wipe() {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText("").catch(function () {});
+          }
+          lastCopied = "";
+        }
+        if (navigator.clipboard && navigator.clipboard.readText) {
+          navigator.clipboard.readText().then(function (cur) {
+            if (cur === lastCopied) wipe();
+          }).catch(wipe);
+        } else {
+          wipe();
+        }
+      }
+
+      /* ---------- 一覧描画 ---------- */
+      function renderChips() {
+        var box = $("chips");
+        box.innerHTML = "";
+        CATEGORIES.forEach(function (cat) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "chip";
+          b.textContent = cat;
+          b.setAttribute("aria-pressed", cat === activeCategory ? "true" : "false");
+          b.addEventListener("click", function () {
+            activeCategory = cat;
+            renderChips();
+            renderList();
+          });
+          box.appendChild(b);
+        });
+      }
+      function esc(s) {
+        return String(s == null ? "" : s)
+          .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+      }
+      function iconSvg(name) {
+        var paths = {
+          copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
+          eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>',
+          eyeOff: '<path d="M4 4l16 16"/><path d="M9.9 6.2A9.4 9.4 0 0 1 12 6c6 0 9.5 6 9.5 6a17.6 17.6 0 0 1-2.7 3.1M6 8.5A16.9 16.9 0 0 0 2.5 12S6 18 12 18c1.2 0 2.3-.3 3.3-.7"/>',
+          edit: '<path d="M17 3.5 20.5 7 9 18.5H5.5V15Z"/><path d="m14.5 6 3.5 3.5"/>',
+          trash: '<path d="M4 7h16"/><path d="M9 7V5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5v2"/><path d="M6.5 7l1 13h9l1-13"/>'
+        };
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[name] || "") + "</svg>";
+      }
+      function renderList() {
+        var list = $("entry-list");
+        var q = $("search-input").value.trim().toLowerCase();
+        var filtered = (entries || []).filter(function (e) {
+          if (activeCategory !== "すべて" && e.category !== activeCategory) return false;
+          if (!q) return true;
+          return [e.name, e.user, e.memo, e.url].join(" ").toLowerCase().indexOf(q) !== -1;
+        });
+        $("count-line").textContent = entries && entries.length
+          ? "全" + entries.length + "件中 " + filtered.length + "件を表示"
+          : "";
+        $("empty-state").classList.toggle("hidden", filtered.length > 0);
+        $("empty-text").innerHTML = entries && entries.length
+          ? "条件に合う項目がありません。<br />検索語やカテゴリを変えてみてください。"
+          : "まだ何も登録されていません。<br />最初のID・パスワードを追加しましょう。";
+        $("btn-add-empty").classList.toggle("hidden", !!(entries && entries.length));
+
+        list.innerHTML = "";
+        filtered.forEach(function (e) {
+          var card = document.createElement("article");
+          card.className = "entry";
+          var revealed = !!revealedIds[e.id];
+          var urlHtml = "";
+          if (e.url) {
+            var safeUrl = e.url;
+            if (!/^https?:\/\//i.test(safeUrl)) safeUrl = "https://" + safeUrl;
+            urlHtml = '<a href="' + esc(safeUrl) + '" target="_blank" rel="noopener noreferrer">サイトを開く ↗</a>';
+          }
+          card.innerHTML =
+            '<div class="entry-top"><p class="entry-name">' + esc(e.name) + urlHtml + "</p>" +
+            '<span class="cat-tag">' + esc(e.category) + "</span></div>" +
+            '<div class="cred">' +
+              '<div class="cred-row"><span class="cred-label">ID</span>' +
+                '<span class="cred-value mono">' + esc(e.user || "—") + "</span>" +
+                '<span class="cred-actions"><button type="button" class="icon-btn" data-act="copy-user" aria-label="IDをコピー">' + iconSvg("copy") + "</button></span></div>" +
+              '<div class="cred-row"><span class="cred-label">パスワード</span>' +
+                '<span class="cred-value mono">' + (revealed ? esc(e.pass) : "••••••••••") + "</span>" +
+                '<span class="cred-actions">' +
+                  '<button type="button" class="icon-btn" data-act="toggle-pass" aria-label="パスワードの表示を切り替え">' + iconSvg(revealed ? "eyeOff" : "eye") + "</button>" +
+                  '<button type="button" class="icon-btn" data-act="copy-pass" aria-label="パスワードをコピー">' + iconSvg("copy") + "</button>" +
+                "</span></div>" +
+            "</div>" +
+            (e.memo ? '<p class="entry-memo">' + esc(e.memo) + "</p>" : "") +
+            '<p class="entry-dates">作成 ' + esc(fmtDate(e.createdAt) || "—") + " ・ 更新 " + esc(fmtDate(e.updatedAt) || fmtDate(e.createdAt) || "—") + "</p>" +
+            '<div class="entry-foot">' +
+              '<button type="button" class="btn" data-act="edit">編集</button>' +
+              '<button type="button" class="btn btn-danger" data-act="del">削除</button>' +
+            "</div>";
+          card.querySelector('[data-act="copy-user"]').addEventListener("click", function () { copyText(e.user, "ID"); });
+          card.querySelector('[data-act="copy-pass"]').addEventListener("click", function () { copyText(e.pass, "パスワード"); });
+          card.querySelector('[data-act="toggle-pass"]').addEventListener("click", function () {
+            revealedIds[e.id] = !revealedIds[e.id];
+            renderList();
+          });
+          card.querySelector('[data-act="edit"]').addEventListener("click", function () { openEntryModal(e); });
+          card.querySelector('[data-act="del"]').addEventListener("click", function () { askDelete(e); });
+          list.appendChild(card);
+        });
+      }
+      function enterApp() {
+        showScreen("screen-app");
+        refreshStatus();
+        renderChips();
+        renderList();
+        refreshDrivePanel();
+        armAutoLock();
+      }
+      function fmtDate(iso) {
+        if (!iso) return "";
+        var d = new Date(iso);
+        if (isNaN(d.getTime())) return "";
+        return d.getFullYear() + "/" + (d.getMonth() + 1) + "/" + d.getDate();
+      }
+      function refreshStatus() {
+        if (entries) {
+          var meta = "";
+          if (vaultBlob && vaultBlob.revision) {
+            meta = " ・ 版 " + vaultBlob.revision + "（" + fmtDate(vaultBlob.updatedAt) + " 更新）";
+          }
+          $("status-text").textContent = "解除中 ・ 登録 " + entries.length + " 件" + meta;
+        }
+      }
+
+      /* ---------- 追加・編集モーダル ---------- */
+      function openOverlay(id) { $(id).classList.add("open"); }
+      function closeOverlay(id) { $(id).classList.remove("open"); }
+      function fillCategorySelect() {
+        var sel = $("f-cat");
+        sel.innerHTML = "";
+        ENTRY_CATEGORIES.forEach(function (c) {
+          var o = document.createElement("option");
+          o.value = c; o.textContent = c;
+          sel.appendChild(o);
+        });
+      }
+      function openEntryModal(entry) {
+        editingId = entry ? entry.id : null;
+        $("entry-modal-title").textContent = entry ? "編集する" : "新しく追加";
+        showError("entry-error", "");
+        $("f-name").value = entry ? entry.name : "";
+        $("f-user").value = entry ? entry.user : "";
+        $("f-pass").value = entry ? entry.pass : "";
+        $("f-pass").type = "password";
+        $("f-url").value = entry ? entry.url : "";
+        $("f-cat").value = entry ? entry.category : "その他";
+        $("f-memo").value = entry ? entry.memo : "";
+        $("gen-box").classList.remove("open");
+        paintMeter("f-meter-bar", "f-meter-label", $("f-pass").value);
+        openOverlay("entry-overlay");
+        setTimeout(function () { $("f-name").focus(); }, 50);
+      }
+      function saveEntry(ev) {
+        ev.preventDefault();
+        var name = $("f-name").value.trim();
+        if (!name) { showError("entry-error", "サービス名を入力してください。"); return; }
+        var data = {
+          name: name,
+          user: $("f-user").value.trim(),
+          pass: $("f-pass").value,
+          url: $("f-url").value.trim(),
+          category: $("f-cat").value,
+          memo: $("f-memo").value.trim()
+        };
+        if (editingId) {
+          data.updatedAt = new Date().toISOString();
+          entries = entries.map(function (e) {
+            return e.id === editingId ? Object.assign({}, e, data) : e;
+          });
+        } else {
+          data.id = Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+          data.createdAt = new Date().toISOString();
+          data.updatedAt = data.createdAt;
+          entries.push(data);
+        }
+        sealVault().then(function () {
+          closeOverlay("entry-overlay");
+          refreshStatus();
+          renderList();
+          toast("保存しました。");
+          armAutoLock();
+        });
+      }
+      function askDelete(entry) {
+        openConfirm({
+          title: "削除の確認",
+          text: "「" + entry.name + "」を削除しますか？この操作は取り消せません。",
+          okLabel: "削除する",
+          action: function () {
+            entries = entries.filter(function (e) { return e.id !== entry.id; });
+            delete revealedIds[entry.id];
+            return sealVault().then(function () {
+              refreshStatus();
+              renderList();
+              toast("削除しました。");
+            });
+          }
+        });
+      }
+
+      /* ---------- 確認モーダル ---------- */
+      function openConfirm(opts) {
+        $("confirm-title").textContent = opts.title || "確認";
+        $("confirm-text").textContent = opts.text || "";
+        $("confirm-extra").innerHTML = opts.extraHtml || "";
+        $("btn-confirm-ok").textContent = opts.okLabel || "OK";
+        showError("confirm-error", "");
+        confirmAction = opts.action || null;
+        if (opts.onOpen) opts.onOpen();
+        openOverlay("confirm-overlay");
+      }
+      function closeConfirm() {
+        confirmAction = null;
+        pendingImport = null;
+        closeOverlay("confirm-overlay");
+      }
+
+      /* ---------- バックアップ書き出し / 読み込み ---------- */
+      function exportVault() {
+        var blob = Object.assign({}, vaultBlob);
+        var text = JSON.stringify(blob, null, 2);
+        var file = new Blob([text], { type: "application/json" });
+        var url = URL.createObjectURL(file);
+        var a = document.createElement("a");
+        var d = new Date();
+        var stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
+        a.href = url;
+        a.download = "password-vault-" + stamp + ".vault.json";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+        toast("暗号化バックアップを書き出しました。");
+      }
+      function handleImportFile(file) {
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          var blob;
+          try {
+            blob = JSON.parse(String(reader.result));
+          } catch (e) {
+            toast("ファイルを読み取れませんでした。");
+            return;
+          }
+          if (!blob || blob.format !== "muse-password-vault" || !blob.salt || !blob.data) {
+            toast("このアプリのバックアップファイルではないようです。");
+            return;
+          }
+          pendingImport = blob;
+          var metaText = "";
+          if (blob.revision || blob.updatedAt) {
+            metaText = "（ファイル情報：版 " + (blob.revision || "—") + " ・ 更新 " + (fmtDate(blob.updatedAt) || "—") + "）";
+          }
+          openConfirm({
+            title: "バックアップを読み込む",
+            text: "読み込むバックアップのマスターパスワードを入力してください。現在開いている保管庫は、このバックアップに置き換わります。" + metaText,
+            extraHtml:
+              '<div class="field" style="margin-top:14px;"><label for="import-pass">バックアップのマスターパスワード</label>' +
+              '<input class="input mono" id="import-pass" type="password" autocomplete="off" placeholder="マスターパスワード" /></div>',
+            okLabel: "読み込む",
+            action: function () {
+              var pw = $("import-pass").value;
+              if (!pw) { showError("confirm-error", "パスワードを入力してください。"); return Promise.reject(new Error("empty")); }
+              return openVault(pw, pendingImport).then(function (res) {
+                vaultBlob = pendingImport;
+                vaultKey = res.key;
+                entries = res.entries;
+                revealedIds = {};
+                persistVault();
+                enterApp();
+                toast("バックアップを読み込みました。");
+              }).catch(function () {
+                showError("confirm-error", "パスワードが違うか、ファイルが壊れています。");
+                throw new Error("import-failed");
+              });
+            }
+          });
+        };
+        reader.readAsText(file);
+      }
+
+      /* ---------- マスターパスワード変更 ---------- */
+      function askChangeMaster() {
+        openConfirm({
+          title: "マスターパスワードを変更",
+          text: "新しいマスターパスワードを設定します。すでに書き出した古いバックアップファイルは、古いパスワードで開ける状態のまま残ります。変更後は新しいバックアップを書き出してください。",
+          extraHtml:
+            '<div class="field" style="margin-top:14px;"><label for="cm-current">現在のマスターパスワード</label>' +
+            '<input class="input mono" id="cm-current" type="password" autocomplete="off" /></div>' +
+            '<div class="field"><label for="cm-new">新しいマスターパスワード（12文字以上推奨）</label>' +
+            '<input class="input mono" id="cm-new" type="password" autocomplete="new-password" /></div>' +
+            '<div class="field"><label for="cm-new2">新しいパスワード（確認）</label>' +
+            '<input class="input mono" id="cm-new2" type="password" autocomplete="new-password" /></div>',
+          okLabel: "変更する",
+          action: function () {
+            var cur = $("cm-current").value;
+            var nw = $("cm-new").value;
+            var nw2 = $("cm-new2").value;
+            if (nw.length < 8) { showError("confirm-error", "新しいパスワードは8文字以上にしてください（12文字以上推奨）。"); return Promise.reject(new Error("weak")); }
+            if (nw !== nw2) { showError("confirm-error", "新しいパスワードが一致しません。"); return Promise.reject(new Error("mismatch")); }
+            return openVault(cur, vaultBlob).then(function () {
+              var salt = randomBytes(16);
+              return deriveKey(nw, salt, PBKDF2_ITERATIONS).then(function (key) {
+                vaultKey = key;
+                vaultBlob.salt = b64encode(salt);
+                vaultBlob.iterations = PBKDF2_ITERATIONS;
+                return sealVault();
+              }).then(function () {
+                toast("マスターパスワードを変更しました。新しいバックアップを書き出してください。");
+              });
+            }).catch(function (err) {
+              if (err && (err.message === "weak" || err.message === "mismatch")) throw err;
+              showError("confirm-error", "現在のパスワードが違います。");
+              throw new Error("change-failed");
+            });
+          }
+        });
+      }
+
+      /* ---------- Google Drive同期 ----------
+         送受信するのは暗号化済み保管庫ファイルのみ。ファイルは Drive の
+         アプリ専用領域（appDataFolder）に置き、名前から中身が分からない
+         名前にする。アクセストークンは Google 公式の OAuth フロー
+         （Google Identity Services）で取得し、APIキーや秘密情報は
+         アプリに埋め込まない。公式スクリプトは、利用者がクライアントIDを
+         設定し「Driveと同期する」を押したときにだけ読み込む。
+         版管理：最後に一致した版（LS_SYNCED）を基準に、片方だけの変更は
+         反映し、両方が変わっていたら競合として両方を残す。古い版で
+         新しい版を上書きすることはしない。 */
+      var DRIVE_FILE_NAME = "mvault-9f27c4.dat";
+      var DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.appdata";
+      var gisPromise = null;
+      var driveToken = null;
+      var tokenClient = null;
+
+      function getClientId() {
+        try { return (localStorage.getItem(LS_CLIENT_ID) || "").trim(); } catch (e) { return ""; }
+      }
+      function getSyncedMeta() {
+        try {
+          var v = JSON.parse(localStorage.getItem(LS_SYNCED) || "null");
+          return v && typeof v.revision === "number" ? v : null;
+        } catch (e) { return null; }
+      }
+      function setSyncedMeta(blob) {
+        try { localStorage.setItem(LS_SYNCED, JSON.stringify({ revision: blob.revision || 0, updatedAt: blob.updatedAt || "" })); } catch (e) { /* noop */ }
+      }
+      function getConflict() {
+        try {
+          var v = JSON.parse(localStorage.getItem(LS_CONFLICT) || "null");
+          return v && v.blob ? v : null;
+        } catch (e) { return null; }
+      }
+      function setConflict(blob) {
+        try { localStorage.setItem(LS_CONFLICT, JSON.stringify({ blob: blob, savedAt: new Date().toISOString() })); } catch (e) { /* noop */ }
+        refreshConflictUI();
+      }
+      function clearConflict() {
+        try { localStorage.removeItem(LS_CONFLICT); } catch (e) { /* noop */ }
+        refreshConflictUI();
+      }
+      function refreshDrivePanel() {
+        var has = !!getClientId();
+        $("drive-setup-guide").classList.toggle("hidden", has);
+        $("drive-actions").classList.toggle("hidden", !has);
+        if (has) $("drive-client-id").value = getClientId();
+        refreshConflictUI();
+      }
+      function refreshConflictUI() {
+        var c = getConflict();
+        $("conflict-box").classList.toggle("hidden", !c);
+        if (c) {
+          $("conflict-text").textContent =
+            "この端末の版（版 " + (vaultBlob ? (vaultBlob.revision || 0) : "?") + "）と Drive の版（版 " +
+            (c.blob.revision || "?") + " ・ " + (fmtDate(c.blob.updatedAt) || "日付不明") +
+            "）が別々に編集されています。どちらも消していません。Drive の版は「競合コピー」としてこの端末に保管中です（" +
+            (fmtDate(c.savedAt) || "") + " 保存）。使う方を選んでください（自動で混ぜることはしません）。";
+        }
+      }
+      function driveStatus(msg) { $("drive-status").textContent = msg || ""; }
+      function driveErrorText(err) {
+        var m = err && err.message ? err.message : "";
+        if (m === "gis-load-failed") return "Googleのスクリプトを読み込めませんでした。通信環境を確認してください。";
+        if (m === "token-failed") return "Google認証が完了しませんでした。";
+        if (m === "remote-invalid") return "Drive上のファイルがこのアプリの形式ではありませんでした。";
+        if (m.indexOf("drive-http-401") === 0 || m.indexOf("drive-http-403") === 0) return "Driveへのアクセスが許可されませんでした。クライアントIDと承認済みJavaScript生成元を確認してください。";
+        return "通信エラーのため完了しませんでした。";
+      }
+      function loadGIS() {
+        if (window.google && google.accounts && google.accounts.oauth2) return Promise.resolve();
+        if (gisPromise) return gisPromise;
+        gisPromise = new Promise(function (resolve, reject) {
+          var s = document.createElement("script");
+          s.src = "https://accounts.google.com/gsi/client";
+          s.async = true;
+          s.onload = function () { resolve(); };
+          s.onerror = function () { gisPromise = null; reject(new Error("gis-load-failed")); };
+          document.head.appendChild(s);
+        });
+        return gisPromise;
+      }
+      function getAccessToken() {
+        if (driveToken && driveToken.expiresAt > Date.now() + 30000) return Promise.resolve(driveToken.accessToken);
+        return loadGIS().then(function () {
+          return new Promise(function (resolve, reject) {
+            if (!tokenClient) {
+              tokenClient = google.accounts.oauth2.initTokenClient({
+                client_id: getClientId(),
+                scope: DRIVE_SCOPE,
+                callback: function () { /* 下で差し替える */ }
+              });
+            }
+            tokenClient.callback = function (resp) {
+              if (resp && resp.access_token) {
+                driveToken = {
+                  accessToken: resp.access_token,
+                  expiresAt: Date.now() + (parseInt(resp.expires_in, 10) || 3600) * 1000
+                };
+                resolve(resp.access_token);
+              } else {
+                reject(new Error("token-failed"));
+              }
+            };
+            tokenClient.error_callback = function () { reject(new Error("token-failed")); };
+            tokenClient.requestAccessToken({ prompt: driveToken ? "" : "consent" });
+          });
+        });
+      }
+      function driveFetch(token, url, opts) {
+        opts = opts || {};
+        opts.headers = Object.assign({}, opts.headers || {}, { "Authorization": "Bearer " + token });
+        return fetch(url, opts).then(function (res) {
+          if (!res.ok) throw new Error("drive-http-" + res.status);
+          return res;
+        });
+      }
+      function driveFindFile(token) {
+        var q = encodeURIComponent("name = '" + DRIVE_FILE_NAME + "'");
+        var fields = encodeURIComponent("files(id,name,modifiedTime)");
+        return driveFetch(token, "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=" + q + "&fields=" + fields)
+          .then(function (res) { return res.json(); })
+          .then(function (json) { return (json.files && json.files[0]) || null; });
+      }
+      function driveDownload(token, fileId) {
+        return driveFetch(token, "https://www.googleapis.com/drive/v3/files/" + fileId + "?alt=media")
+          .then(function (res) { return res.text(); })
+          .then(function (text) {
+            var blob = JSON.parse(text);
+            if (!blob || blob.format !== "muse-password-vault" || !blob.salt || !blob.data) throw new Error("remote-invalid");
+            return blob;
+          });
+      }
+      function driveUploadNew(token, blobObj) {
+        var boundary = "mvault" + Date.now().toString(36);
+        var meta = JSON.stringify({ name: DRIVE_FILE_NAME, parents: ["appDataFolder"] });
+        var body = "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + meta +
+          "\r\n--" + boundary + "\r\nContent-Type: application/json\r\n\r\n" + JSON.stringify(blobObj) +
+          "\r\n--" + boundary + "--";
+        return driveFetch(token, "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart", {
+          method: "POST",
+          headers: { "Content-Type": "multipart/related; boundary=" + boundary },
+          body: body
+        }).then(function (res) { return res.json(); });
+      }
+      function driveUploadUpdate(token, fileId, blobObj) {
+        return driveFetch(token, "https://www.googleapis.com/upload/drive/v3/files/" + fileId + "?uploadType=media", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(blobObj)
+        }).then(function (res) { return res.json(); });
+      }
+      function takeRemote(remote, fileIdNote) {
+        vaultBlob = remote;
+        persistVault();
+        setSyncedMeta(remote);
+        driveStatus("Driveの新しい版（版 " + (remote.revision || 0) + "）を取り込みました。" + (fileIdNote || ""));
+        if (vaultKey) {
+          lockVault();
+          toast("Driveの新しい版を取り込んだためロックしました。マスターパスワードで開き直してください。");
+        }
+      }
+      function driveSync() {
+        if (!getClientId()) { driveStatus("クライアントIDが未設定のため、接続していません。"); return; }
+        if (!vaultBlob) { driveStatus("この端末に保管庫がありません。"); return; }
+        var btn = $("btn-drive-sync");
+        btn.disabled = true;
+        driveStatus("Googleに接続しています…");
+        getAccessToken().then(function (token) {
+          return driveFindFile(token).then(function (file) {
+            if (!file) {
+              driveStatus("Driveに保管庫ファイルを新規に置いています…");
+              return driveUploadNew(token, vaultBlob).then(function () {
+                setSyncedMeta(vaultBlob);
+                driveStatus("Driveに暗号化ファイルを置きました（版 " + (vaultBlob.revision || 0) + "）。");
+              });
+            }
+            return driveDownload(token, file.id).then(function (remote) {
+              var synced = getSyncedMeta();
+              var localRev = vaultBlob.revision || 0;
+              var remoteRev = remote.revision || 0;
+              if (!synced) {
+                /* 初回同期：版が同じなら一致扱い。空の保管庫ならDrive版を取り込む。
+                   中身のある保管庫同士が食い違う場合は競合として両方残す。 */
+                if (remoteRev === localRev) {
+                  setSyncedMeta(vaultBlob);
+                  driveStatus("すでに同期済みです（版 " + localRev + "）。");
+                } else if (!entries || entries.length === 0) {
+                  takeRemote(remote);
+                } else {
+                  setConflict(remote);
+                  driveStatus("競合を検出しました。Driveの版を競合コピーとして残しました。下の欄で使う方を選んでください。");
+                }
+                return;
+              }
+              var remoteChanged = remoteRev !== synced.revision;
+              var localChanged = localRev !== synced.revision;
+              if (!remoteChanged && !localChanged) {
+                driveStatus("すでに同期済みです（版 " + localRev + "）。");
+                return;
+              }
+              if (remoteChanged && localChanged) {
+                setConflict(remote);
+                driveStatus("競合を検出しました。Driveの版を競合コピーとして残しました。下の欄で使う方を選んでください。");
+                return;
+              }
+              if (localChanged) {
+                driveStatus("この端末の新しい版を Drive に反映しています…");
+                return driveUploadUpdate(token, file.id, vaultBlob).then(function () {
+                  setSyncedMeta(vaultBlob);
+                  driveStatus("Driveに反映しました（版 " + localRev + "）。");
+                });
+              }
+              takeRemote(remote);
+            });
+          });
+        }).catch(function (err) {
+          driveStatus("同期できませんでした：" + driveErrorText(err));
+        }).then(function () { btn.disabled = false; });
+      }
+      function conflictUseLocal() {
+        if (!getConflict()) return;
+        var btn = $("btn-conflict-use-local");
+        btn.disabled = true;
+        driveStatus("この端末の版を Drive に反映しています…");
+        getAccessToken().then(function (token) {
+          return driveFindFile(token).then(function (file) {
+            var p = file ? driveUploadUpdate(token, file.id, vaultBlob) : driveUploadNew(token, vaultBlob);
+            return p.then(function () {
+              setSyncedMeta(vaultBlob);
+              clearConflict();
+              driveStatus("この端末の版を Drive に反映しました（版 " + (vaultBlob.revision || 0) + "）。競合は解消しました。");
+              toast("この端末の版で Drive を更新しました。");
+            });
+          });
+        }).catch(function (err) {
+          driveStatus("反映できませんでした：" + driveErrorText(err));
+        }).then(function () { btn.disabled = false; });
+      }
+      function conflictUseRemote() {
+        var c = getConflict();
+        if (!c) return;
+        openConfirm({
+          title: "Driveの版を使う",
+          text: "この端末の保管庫を、競合コピー（Driveの版 " + (c.blob.revision || "?") + " ・ " + (fmtDate(c.blob.updatedAt) || "日付不明") + "）に置き換えます。この端末だけで編集した内容は失われます。よろしいですか？",
+          okLabel: "Driveの版に置き換える",
+          action: function () {
+            vaultBlob = c.blob;
+            persistVault();
+            setSyncedMeta(c.blob);
+            clearConflict();
+            driveStatus("");
+            lockVault();
+            toast("Driveの版に置き換えました。マスターパスワードで開き直してください。");
+          }
+        });
+      }
+      function downloadJSONFile(obj, filename) {
+        var file = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
+        var url = URL.createObjectURL(file);
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+      }
+      function conflictExport() {
+        var c = getConflict();
+        if (!c) return;
+        downloadJSONFile(c.blob, "password-vault-conflict.vault.json");
+        toast("競合コピーを書き出しました。このファイルは通常のバックアップとして読み込めます。");
+      }
+
+      /* ---------- イベント登録 ---------- */
+      document.querySelectorAll("[data-toggle-vis]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var input = $(btn.getAttribute("data-toggle-vis"));
+          var show = input.type === "password";
+          input.type = show ? "text" : "password";
+          btn.textContent = show ? "隠す" : "表示";
+        });
+      });
+
+      $("setup-pass").addEventListener("input", function () {
+        paintMeter("setup-meter-bar", "setup-meter-label", $("setup-pass").value);
+      });
+      $("setup-form").addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var pw = $("setup-pass").value;
+        var pw2 = $("setup-pass2").value;
+        if (pw.length < 8) { showError("setup-error", "マスターパスワードは8文字以上にしてください（12文字以上を推奨します）。"); return; }
+        if (pw !== pw2) { showError("setup-error", "パスワードが一致しません。もう一度確認してください。"); return; }
+        showError("setup-error", "");
+        var btn = ev.target.querySelector('button[type="submit"]');
+        btn.disabled = true;
+        btn.textContent = "暗号鍵を作成しています…";
+        createVault(pw).then(function () {
+          btn.disabled = false;
+          btn.textContent = "保管庫を作成する";
+          $("setup-pass").value = "";
+          $("setup-pass2").value = "";
+          enterApp();
+          toast("保管庫を作成しました。");
+        }).catch(function () {
+          btn.disabled = false;
+          btn.textContent = "保管庫を作成する";
+          showError("setup-error", "保管庫の作成に失敗しました。ブラウザが Web Crypto に対応しているか確認してください。");
+        });
+      });
+
+      $("unlock-form").addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var pw = $("unlock-pass").value;
+        if (!pw) { showError("unlock-error", "マスターパスワードを入力してください。"); return; }
+        var btn = ev.target.querySelector('button[type="submit"]');
+        btn.disabled = true;
+        btn.textContent = "確認しています…";
+        openVault(pw, vaultBlob).then(function (res) {
+          vaultKey = res.key;
+          entries = res.entries;
+          btn.disabled = false;
+          btn.textContent = "ロックを解除";
+          $("unlock-pass").value = "";
+          showError("unlock-error", "");
+          enterApp();
+        }).catch(function () {
+          btn.disabled = false;
+          btn.textContent = "ロックを解除";
+          showError("unlock-error", "パスワードが違います。もう一度入力してください。");
+        });
+      });
+
+      $("btn-lock").addEventListener("click", function () {
+        lockVault();
+        toast("ロックしました。");
+      });
+      $("btn-add").addEventListener("click", function () { openEntryModal(null); });
+      $("btn-add-empty").addEventListener("click", function () { openEntryModal(null); });
+      $("entry-form").addEventListener("submit", saveEntry);
+      $("btn-entry-close").addEventListener("click", function () { closeOverlay("entry-overlay"); });
+      $("btn-entry-cancel").addEventListener("click", function () { closeOverlay("entry-overlay"); });
+      $("f-pass").addEventListener("input", function () {
+        paintMeter("f-meter-bar", "f-meter-label", $("f-pass").value);
+      });
+      $("btn-gen-toggle").addEventListener("click", function () {
+        var box = $("gen-box");
+        box.classList.toggle("open");
+        if (box.classList.contains("open")) refreshGenerator();
+      });
+      $("gen-length").addEventListener("input", refreshGenerator);
+      ["gen-upper", "gen-num", "gen-sym"].forEach(function (id) {
+        $(id).addEventListener("change", refreshGenerator);
+      });
+      $("btn-gen-again").addEventListener("click", refreshGenerator);
+      $("btn-gen-use").addEventListener("click", function () {
+        $("f-pass").value = $("gen-output").textContent;
+        $("f-pass").type = "text";
+        paintMeter("f-meter-bar", "f-meter-label", $("f-pass").value);
+        toast("生成したパスワードを入力欄にセットしました。");
+      });
+
+      $("search-input").addEventListener("input", renderList);
+      $("autolock-select").addEventListener("change", armAutoLock);
+      $("btn-export").addEventListener("click", exportVault);
+      $("btn-change-master").addEventListener("click", askChangeMaster);
+
+      /* ---------- Drive同期パネルの操作 ---------- */
+      $("btn-save-client-id").addEventListener("click", function () {
+        var v = $("drive-client-id").value.trim();
+        try {
+          if (v) localStorage.setItem(LS_CLIENT_ID, v);
+          else localStorage.removeItem(LS_CLIENT_ID);
+        } catch (e) { /* noop */ }
+        driveToken = null;
+        tokenClient = null;
+        refreshDrivePanel();
+        toast(v ? "クライアントIDを保存しました。" : "クライアントIDを消去しました。");
+      });
+      $("btn-drive-sync").addEventListener("click", driveSync);
+      $("btn-conflict-use-local").addEventListener("click", conflictUseLocal);
+      $("btn-conflict-use-remote").addEventListener("click", conflictUseRemote);
+      $("btn-conflict-export").addEventListener("click", conflictExport);
+
+      /* ---------- この端末の保管庫を消去 ---------- */
+      $("btn-reset-vault").addEventListener("click", function () {
+        openConfirm({
+          title: "保管庫の消去",
+          text: "この端末に保存された保管庫を完全に消去します。暗号化バックアップを書き出していない場合、中身は二度と開けません。よろしいですか？",
+          okLabel: "消去する",
+          action: function () {
+            try {
+              localStorage.removeItem(LS_VAULT);
+              localStorage.removeItem(LS_SYNCED);
+              localStorage.removeItem(LS_CONFLICT);
+            } catch (e) { /* noop */ }
+            vaultBlob = null;
+            driveToken = null;
+            showScreen("screen-setup");
+            toast("この端末の保管庫を消去しました。");
+          }
+        });
+      });
+
+      function wireImport(btnId, fileId) {
+        $(btnId).addEventListener("click", function () { $(fileId).click(); });
+        $(fileId).addEventListener("change", function () {
+          handleImportFile(this.files[0]);
+          this.value = "";
+        });
+      }
+      wireImport("btn-import-setup", "file-setup");
+      wireImport("btn-import-unlock", "file-unlock");
+      wireImport("btn-import-app", "file-app");
+
+      $("btn-confirm-close").addEventListener("click", closeConfirm);
+      $("btn-confirm-cancel").addEventListener("click", closeConfirm);
+      $("btn-confirm-ok").addEventListener("click", function () {
+        if (!confirmAction) { closeConfirm(); return; }
+        var btn = $("btn-confirm-ok");
+        btn.disabled = true;
+        Promise.resolve()
+          .then(function () { return confirmAction(); })
+          .then(function () {
+            btn.disabled = false;
+            closeConfirm();
+          })
+          .catch(function () {
+            btn.disabled = false;
+            /* エラー表示は各 action 内で行う。モーダルは開いたままにする */
+          });
+      });
+      ["entry-overlay", "confirm-overlay"].forEach(function (id) {
+        $(id).addEventListener("click", function (ev) {
+          if (ev.target === this) {
+            if (id === "confirm-overlay") closeConfirm();
+            else closeOverlay(id);
+          }
+        });
+      });
+      document.addEventListener("keydown", function (ev) {
+        if (ev.key === "Escape") {
+          closeOverlay("entry-overlay");
+          closeConfirm();
+        }
+      });
+
+      /* ---------- 初期化 ---------- */
+      fillCategorySelect();
+      var storedVault = loadStoredVault();
+      if (storedVault) vaultBlob = storedVault;
+      if (!window.crypto || !crypto.subtle) {
+        showScreen("screen-setup");
+        showError("setup-error", "このブラウザは暗号化機能（Web Crypto）に対応していないため、保管庫を作成できません。最新のブラウザで開いてください。");
+        $("setup-form").querySelector('button[type="submit"]').disabled = true;
+      } else if (storedVault) {
+        /* 端末に暗号化済み保管庫が残っている場合は解錠画面から始める */
+        showScreen("screen-unlock");
+        setTimeout(function () { $("unlock-pass").focus(); }, 50);
+      } else {
+        showScreen("screen-setup");
+      }
+    </script>
+    <script>
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", function () {
+          navigator.serviceWorker.register("./sw.js").catch(function () {});
+        });
+      }
+    </script>
+  </body>
+</html>
