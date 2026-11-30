@@ -328,6 +328,7 @@
             <li>鍵の生成には PBKDF2（SHA-256／60万回）、暗号化には AES-256-GCM を使用します。</li>
             <li>保管庫は暗号化した状態でこの端末に保存され、ページを閉じても残ります。次回はマスターパスワードで開けます。</li>
             <li>ブラウザの保存データが消える事故に備えて、暗号化バックアップも別に書き出しておいてください。</li>
+            <li>指紋認証での解錠は、保管庫を作成したあとに端末ごとに登録できます。マスターパスワードは引き続き必要で、指紋がその代わりになることはありません。</li>
           </ul>
         </div>
       </section>
@@ -351,6 +352,11 @@
             </div>
             <button type="submit" class="btn btn-primary btn-block">ロックを解除</button>
           </form>
+          <div id="webauthn-unlock-box" class="hidden" style="margin-top:14px;">
+            <button type="button" class="btn btn-block" id="btn-webauthn-unlock">指紋認証で解除する</button>
+            <p style="font-size:12px; color:var(--ink-2); margin:8px 0 0;">この端末に登録した指紋・顔認証・Windows Hello などで解除します。使えない場合はマスターパスワードで解除してください。</p>
+            <div class="error" id="webauthn-error" role="alert"></div>
+          </div>
           <div class="gate-alt">
             <p>別のバックアップファイルに切り替える場合は、こちらから読み込めます（現在の保管庫は破棄されます）。</p>
             <button type="button" class="btn" id="btn-import-unlock">バックアップを読み込む</button>
@@ -408,6 +414,17 @@
           <p id="empty-text">まだ何も登録されていません。<br />最初のID・パスワードを追加しましょう。</p>
           <p style="font-size:13px; margin:0 0 14px;">最初は本物のパスワードではなく、ダミーの情報で操作を試してください。慣れてから本物を移してください。</p>
           <button type="button" class="btn btn-primary" id="btn-add-empty">追加する</button>
+        </div>
+
+        <div class="backup-bar" id="webauthn-bar">
+          <h2>指紋認証での解錠</h2>
+          <p id="webauthn-status">確認しています…</p>
+          <p>指紋認証はこの端末専用です。PCとスマホの両方で使う場合は、それぞれの端末で登録してください。他の端末には同期されません。マスターパスワードでの解錠はいつでも使えます。</p>
+          <p id="webauthn-mode-note"></p>
+          <div class="backup-actions">
+            <button type="button" class="btn btn-primary" id="btn-webauthn-register">指紋認証を登録する</button>
+            <button type="button" class="btn btn-danger hidden" id="btn-webauthn-disable">指紋解錠を無効化する</button>
+          </div>
         </div>
 
         <div class="backup-bar">
@@ -562,6 +579,11 @@
          - 保管庫は暗号化した状態でこの端末（localStorage）に保存し、
            ページを閉じても残る。再訪時はマスターパスワードで解錠する。
          - 鍵生成: PBKDF2 / SHA-256 / 600,000回 → AES-256-GCM
+         - 保管庫の鍵（VK）はランダム生成し、マスターパスワードから作った
+           鍵で包んで保管庫ファイルに保存する（v2形式・エンベロープ暗号化）。
+           旧形式（v1）はマスターパスワードで開いたときに v2 へ自動移行する。
+         - 指紋解錠（WebAuthn）の設計と限界は、下の指紋認証セクションの
+           コメントを参照。指紋はマスターパスワードの代わりにはならない。
          - Drive同期で送受信するのは暗号化済みファイルのみ。
            Google公式スクリプトは、利用者がクライアントIDを設定し
            接続を開始したときにだけ読み込む。
@@ -576,6 +598,7 @@
       var LS_CLIENT_ID = "mvault.drive.clientId"; // Drive用クライアントID（秘密情報ではない）
       var LS_SYNCED = "mvault.drive.synced";      // 最後に同期が一致した版 { revision, updatedAt }
       var LS_CONFLICT = "mvault.drive.conflict";  // 競合コピー（Drive側の暗号化blob）
+      var LS_WEBAUTHN = "mvault.webauthn.v1";     // 指紋解錠の登録情報（この端末専用。保管庫本体・Drive・バックアップには含めない）
 
       /* ---------- 状態（メモリ内のみ） ---------- */
       var vaultBlob = null;      // { salt, iv, data } 暗号化済み保管庫
@@ -640,6 +663,33 @@
             );
           });
       }
+      function encryptRaw(key, bytes) {
+        var iv = randomBytes(12);
+        return crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key, bytes)
+          .then(function (ct) {
+            return { iv: b64encode(iv), data: b64encode(ct) };
+          });
+      }
+      function decryptRaw(key, ivB64, dataB64) {
+        return crypto.subtle.decrypt(
+          { name: "AES-GCM", iv: b64decode(ivB64) }, key, b64decode(dataB64)
+        );
+      }
+      /* 保管庫の鍵（VK）: ランダムな AES-256 鍵。平文では保存しない。
+         マスターパスワード側の鍵（KEK）で生の鍵バイトを暗号化して包む。 */
+      function generateVaultKey() {
+        return crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
+      }
+      function wrapKeyWith(kek, vk) {
+        return crypto.subtle.exportKey("raw", vk).then(function (raw) {
+          return encryptRaw(kek, raw);
+        });
+      }
+      function unwrapKeyWith(kek, wrapped) {
+        return decryptRaw(kek, wrapped.iv, wrapped.data).then(function (raw) {
+          return crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, true, ["encrypt", "decrypt"]);
+        });
+      }
       function encryptJSON(key, obj) {
         var iv = randomBytes(12);
         var enc = new TextEncoder();
@@ -679,34 +729,68 @@
           persistVault();
         });
       }
+      function decryptPayload(key, blob) {
+        return decryptJSON(key, blob.iv, blob.data).then(function (payload) {
+          if (!payload || payload.verify !== VERIFY_TEXT || !Array.isArray(payload.entries)) {
+            throw new Error("verify-failed");
+          }
+          return payload.entries;
+        });
+      }
+      /* 開錠: v2 はマスターパスワード→KEK→VKを取り出して復号する。
+         v1（旧形式）は KEK 自体が保管庫の鍵だったので、そのまま復号し、
+         legacy: true を返す（呼び出し側で v2 へ移行する）。 */
       function openVault(password, blob) {
         return deriveKey(password, b64decode(blob.salt), blob.iterations || PBKDF2_ITERATIONS)
-          .then(function (key) {
-            return decryptJSON(key, blob.iv, blob.data).then(function (payload) {
-              if (!payload || payload.verify !== VERIFY_TEXT || !Array.isArray(payload.entries)) {
-                throw new Error("verify-failed");
-              }
-              return { key: key, entries: payload.entries };
+          .then(function (kek) {
+            if (blob.version === 2 && blob.wrappedKey) {
+              return unwrapKeyWith(kek, blob.wrappedKey).then(function (vk) {
+                return decryptPayload(vk, blob).then(function (ents) {
+                  return { key: vk, entries: ents, legacy: false };
+                });
+              });
+            }
+            return decryptPayload(kek, blob).then(function (ents) {
+              return { key: kek, entries: ents, legacy: true };
             });
           });
       }
+      /* v1 → v2 移行: 新しい VK を作り、同じマスターパスワードで包み直して
+         ペイロードを VK で暗号化し直す。中身（entries）は変わらない。 */
+      function migrateLegacyVault(password) {
+        return generateVaultKey().then(function (vk) {
+          return deriveKey(password, b64decode(vaultBlob.salt), vaultBlob.iterations || PBKDF2_ITERATIONS)
+            .then(function (kek) { return wrapKeyWith(kek, vk); })
+            .then(function (wrapped) {
+              vaultBlob.version = 2;
+              vaultBlob.wrappedKey = wrapped;
+              vaultKey = vk;
+              return sealVault();
+            });
+        });
+      }
       function createVault(password) {
         var salt = randomBytes(16);
-        return deriveKey(password, salt, PBKDF2_ITERATIONS).then(function (key) {
-          vaultKey = key;
+        return generateVaultKey().then(function (vk) {
+          vaultKey = vk;
           entries = [];
-          vaultBlob = {
-            format: "muse-password-vault",
-            version: 1,
-            kdf: "PBKDF2-SHA256",
-            iterations: PBKDF2_ITERATIONS,
-            salt: b64encode(salt),
-            iv: "",
-            data: "",
-            revision: 0,
-            updatedAt: new Date().toISOString()
-          };
-          return sealVault();
+          return deriveKey(password, salt, PBKDF2_ITERATIONS).then(function (kek) {
+            return wrapKeyWith(kek, vk);
+          }).then(function (wrapped) {
+            vaultBlob = {
+              format: "muse-password-vault",
+              version: 2,
+              kdf: "PBKDF2-SHA256",
+              iterations: PBKDF2_ITERATIONS,
+              salt: b64encode(salt),
+              wrappedKey: wrapped,
+              iv: "",
+              data: "",
+              revision: 0,
+              updatedAt: new Date().toISOString()
+            };
+            return sealVault();
+          });
         });
       }
 
@@ -785,6 +869,7 @@
         showScreen("screen-unlock");
         $("unlock-pass").value = "";
         showError("unlock-error", "");
+        refreshWebAuthnUI();
         setTimeout(function () { $("unlock-pass").focus(); }, 50);
       }
       function armAutoLock() {
@@ -946,6 +1031,7 @@
       }
       function enterApp() {
         showScreen("screen-app");
+        refreshWebAuthnUI();
         refreshStatus();
         renderChips();
         renderList();
@@ -1114,8 +1200,13 @@
                 entries = res.entries;
                 revealedIds = {};
                 persistVault();
-                enterApp();
-                toast("バックアップを読み込みました。");
+                /* 保管庫が別のものに置き換わったので、前の保管庫用の指紋登録は破棄する */
+                waClearRecord();
+                var mig = res.legacy ? migrateLegacyVault(pw).catch(function () { /* 移行失敗時は旧形式のまま使う */ }) : Promise.resolve();
+                return mig.then(function () {
+                  enterApp();
+                  toast("バックアップを読み込みました。");
+                });
               }).catch(function () {
                 showError("confirm-error", "パスワードが違うか、ファイルが壊れています。");
                 throw new Error("import-failed");
@@ -1145,13 +1236,23 @@
             var nw2 = $("cm-new2").value;
             if (nw.length < 8) { showError("confirm-error", "新しいパスワードは8文字以上にしてください（12文字以上推奨）。"); return Promise.reject(new Error("weak")); }
             if (nw !== nw2) { showError("confirm-error", "新しいパスワードが一致しません。"); return Promise.reject(new Error("mismatch")); }
-            return openVault(cur, vaultBlob).then(function () {
-              var salt = randomBytes(16);
-              return deriveKey(nw, salt, PBKDF2_ITERATIONS).then(function (key) {
-                vaultKey = key;
-                vaultBlob.salt = b64encode(salt);
-                vaultBlob.iterations = PBKDF2_ITERATIONS;
-                return sealVault();
+            return openVault(cur, vaultBlob).then(function (res) {
+              /* VK は変えず、新しいマスターパスワードで包み直すだけ。
+                 そのため指紋解錠の登録は変更後もそのまま使える。
+                 旧形式（v1）のままだった場合は、新しい VK を作って移行する。 */
+              var vkPromise = res.legacy ? generateVaultKey() : Promise.resolve(res.key);
+              return vkPromise.then(function (vk) {
+                var salt = randomBytes(16);
+                return deriveKey(nw, salt, PBKDF2_ITERATIONS).then(function (kek) {
+                  return wrapKeyWith(kek, vk);
+                }).then(function (wrapped) {
+                  vaultKey = vk;
+                  vaultBlob.salt = b64encode(salt);
+                  vaultBlob.iterations = PBKDF2_ITERATIONS;
+                  vaultBlob.version = 2;
+                  vaultBlob.wrappedKey = wrapped;
+                  return sealVault();
+                });
               }).then(function () {
                 toast("マスターパスワードを変更しました。新しいバックアップを書き出してください。");
               });
@@ -1160,6 +1261,235 @@
               showError("confirm-error", "現在のパスワードが違います。");
               throw new Error("change-failed");
             });
+          }
+        });
+      }
+
+      /* ---------- 指紋認証（WebAuthn） ----------
+         設計と限界（正直な説明。UIと仕様書にも同じ内容を書いてある）:
+         - 登録は端末ごと。登録情報はこの端末の localStorage にだけ保存し、
+           保管庫ファイル・Google Drive・バックアップには含めない。
+           そのため他の端末には同期されず、端末ごとに登録が必要。
+         - 登録では、保管庫の鍵（VK）を「包み鍵」で暗号化したコピーを保存する。
+           マスターパスワードでの解錠は常時残り、指紋はその代わりにならない。
+         - PRF方式（優先）: WebAuthn の PRF 拡張が使える環境では、認証器が
+           返す秘密（PRF出力）から包み鍵を導出する。PRF出力そのものは保存
+           しないので、端末の保存データを取り出されても、それだけでは VK は
+           開けない（認証器と本人の指紋・顔などの確認が必要）。
+         - 端末内鍵方式（フォールバック）: PRF が使えない環境では、ランダムな
+           解錠鍵を端末内に保存し、WebAuthn の本人確認が成功したときだけ
+           アプリがその鍵を使う。ただし保存データとアプリのコードの両方に
+           アクセスできる攻撃者は、指紋なしで鍵を取り出せる可能性がある。
+           この方式は覗き見・誤操作の防止と利便性のためのもので、
+           マスターパスワードと同等の暗号学的な強さはない。
+         - 保管庫が別のものに置き換わった場合（バックアップ読み込み・Driveの
+           版への置き換え・消去）は、前の保管庫用の登録を破棄する。
+         - 登録の無効化はこのアプリ側の登録情報を消すだけ。端末やブラウザに
+           保存されたパスキー自体は、端末／ブラウザの設定から削除が必要。 */
+      function waSupported() {
+        return !!(window.PublicKeyCredential && navigator.credentials &&
+          typeof navigator.credentials.create === "function" &&
+          typeof navigator.credentials.get === "function");
+      }
+      function waRecord() {
+        try {
+          var v = JSON.parse(localStorage.getItem(LS_WEBAUTHN) || "null");
+          return v && v.credentialId && v.wrappedKey ? v : null;
+        } catch (e) { return null; }
+      }
+      function waSaveRecord(rec) {
+        try { localStorage.setItem(LS_WEBAUTHN, JSON.stringify(rec)); } catch (e) { /* noop */ }
+        refreshWebAuthnUI();
+      }
+      function waClearRecord() {
+        try { localStorage.removeItem(LS_WEBAUTHN); } catch (e) { /* noop */ }
+        refreshWebAuthnUI();
+      }
+      function waDerivePrfWrapKey(prfSecret, saltBytes) {
+        return crypto.subtle.importKey("raw", prfSecret, "HKDF", false, ["deriveKey"])
+          .then(function (base) {
+            return crypto.subtle.deriveKey(
+              { name: "HKDF", hash: "SHA-256", salt: saltBytes, info: new TextEncoder().encode("mvault-webauthn-wrap-v1") },
+              base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]
+            );
+          });
+      }
+      function waWrapKeyFromRaw(rawBytes) {
+        return crypto.subtle.importKey("raw", rawBytes, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+      }
+      function waPrfSecretFrom(cred) {
+        try {
+          var r = cred.getClientExtensionResults ? cred.getClientExtensionResults() : null;
+          if (r && r.prf && r.prf.results && r.prf.results.first) return r.prf.results.first;
+        } catch (e) { /* noop */ }
+        return null;
+      }
+      function waGetAssertion(credIdB64, prfSaltB64, wantPrf) {
+        var publicKey = {
+          challenge: randomBytes(32),
+          timeout: 60000,
+          userVerification: "required",
+          allowCredentials: [{ type: "public-key", id: b64decode(credIdB64) }]
+        };
+        if (location.hostname) publicKey.rpId = location.hostname;
+        if (wantPrf) publicKey.extensions = { prf: { eval: { first: b64decode(prfSaltB64) } } };
+        return navigator.credentials.get({ publicKey: publicKey });
+      }
+      function refreshWebAuthnUI() {
+        var unlockBox = $("webauthn-unlock-box");
+        if (unlockBox) {
+          var recU = waRecord();
+          unlockBox.classList.toggle("hidden", !(recU && vaultBlob && vaultBlob.version === 2 && waSupported()));
+        }
+        var statusEl = $("webauthn-status");
+        if (!statusEl) return;
+        var regBtn = $("btn-webauthn-register");
+        var disBtn = $("btn-webauthn-disable");
+        var noteEl = $("webauthn-mode-note");
+        if (!waSupported()) {
+          statusEl.textContent = "このブラウザ・端末は指紋認証（WebAuthn）に対応していないため、指紋解錠は使えません。マスターパスワードで解除してください。";
+          regBtn.classList.add("hidden");
+          disBtn.classList.add("hidden");
+          noteEl.textContent = "";
+          return;
+        }
+        regBtn.classList.remove("hidden");
+        var rec = waRecord();
+        if (rec) {
+          statusEl.textContent = "登録済み（" + (fmtDate(rec.createdAt) || "日付不明") + " 登録 ・ 方式：" +
+            (rec.mode === "prf" ? "PRF（認証器の秘密で保護）" : "端末内鍵（利便性重視）") +
+            "）。ロック画面から指紋で解除できます。";
+          noteEl.textContent = rec.mode === "prf"
+            ? "この方式では、指紋などの本人確認なしに保管庫の鍵を取り出すことはできません。"
+            : "注意：この端末では PRF が使えないため、端末内に保存した鍵で開く方式です。端末の保存データとアプリのコードにアクセスできる攻撃者には、指紋なしで開かれる可能性があります。マスターパスワードほどの強さはありません。";
+          regBtn.textContent = "指紋認証を登録し直す";
+          disBtn.classList.remove("hidden");
+        } else {
+          statusEl.textContent = "未登録です。この端末で指紋解錠を使うには登録してください。";
+          noteEl.textContent = "登録すると、この端末専用の解錠方法が追加されます。マスターパスワードでの解錠はそのまま残ります。";
+          regBtn.textContent = "指紋認証を登録する";
+          disBtn.classList.add("hidden");
+        }
+        if (window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) {
+          PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(function (av) {
+            if (!av && !waRecord()) {
+              statusEl.textContent = "この端末では指紋・顔などの本人確認（プラットフォーム認証器）が使えないため、指紋解錠は登録できません。マスターパスワードで解除してください。";
+              regBtn.classList.add("hidden");
+            }
+          }).catch(function () { /* noop */ });
+        }
+      }
+      function waFinishGated(credIdB64, userHandle, prfSalt, finish) {
+        var duk = randomBytes(32);
+        return finish(waWrapKeyFromRaw(duk), "gated", b64encode(duk), credIdB64, userHandle, prfSalt);
+      }
+      function waRegister() {
+        if (!vaultKey || !vaultBlob) { toast("先に保管庫を開いてください。"); return; }
+        if (!waSupported()) { toast("このブラウザは指紋認証（WebAuthn）に対応していません。"); return; }
+        if (vaultBlob.version !== 2 || !vaultBlob.wrappedKey) {
+          toast("保管庫が旧形式のため登録できません。一度ロックして、マスターパスワードで開き直してください。");
+          return;
+        }
+        var statusEl = $("webauthn-status");
+        statusEl.textContent = "端末の本人確認を待っています…";
+        var userHandle = randomBytes(16);
+        var prfSalt = randomBytes(32);
+        var publicKey = {
+          challenge: randomBytes(32),
+          rp: { name: "パスワード保管庫" },
+          user: { id: userHandle, name: "password-vault-user", displayName: "パスワード保管庫" },
+          pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+          authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "preferred" },
+          attestation: "none",
+          timeout: 60000,
+          extensions: { prf: { eval: { first: prfSalt } } }
+        };
+        if (location.hostname) publicKey.rp.id = location.hostname;
+        navigator.credentials.create({ publicKey: publicKey }).then(function (cred) {
+          var credIdB64 = b64encode(cred.rawId);
+          function finish(wkPromise, mode, dukB64) {
+            return wkPromise.then(function (wk) { return wrapKeyWith(wk, vaultKey); })
+              .then(function (wrapped) {
+                waSaveRecord({
+                  version: 1,
+                  credentialId: credIdB64,
+                  userHandle: b64encode(userHandle),
+                  prfSalt: b64encode(prfSalt),
+                  mode: mode,
+                  duk: dukB64 || null,
+                  wrappedKey: wrapped,
+                  createdAt: new Date().toISOString()
+                });
+                toast(mode === "prf" ? "指紋認証を登録しました（PRF方式）。" : "指紋認証を登録しました（端末内鍵方式）。");
+              });
+          }
+          var ext = cred.getClientExtensionResults ? cred.getClientExtensionResults() : {};
+          var prfSecret = waPrfSecretFrom(cred);
+          if (prfSecret) {
+            return finish(waDerivePrfWrapKey(prfSecret, prfSalt), "prf", null);
+          }
+          if (ext.prf && ext.prf.enabled) {
+            /* 登録時に秘密が返らなかった場合は、認証を1回行って PRF を取得する */
+            return waGetAssertion(credIdB64, b64encode(prfSalt), true).then(function (assertion) {
+              var s = waPrfSecretFrom(assertion);
+              if (s) return finish(waDerivePrfWrapKey(s, prfSalt), "prf", null);
+              return waFinishGated(credIdB64, userHandle, prfSalt, finish);
+            }).catch(function () {
+              return waFinishGated(credIdB64, userHandle, prfSalt, finish);
+            });
+          }
+          return waFinishGated(credIdB64, userHandle, prfSalt, finish);
+        }).catch(function () {
+          refreshWebAuthnUI();
+          toast("指紋認証を登録できませんでした。キャンセルされたか、この端末が対応していない可能性があります。");
+        });
+      }
+      function waUnlock() {
+        var rec = waRecord();
+        if (!rec || !vaultBlob) return;
+        if (vaultBlob.version !== 2 || !vaultBlob.wrappedKey) {
+          showError("webauthn-error", "この保管庫は旧形式のため、指紋では開けません。マスターパスワードで開いてください。");
+          return;
+        }
+        showError("webauthn-error", "");
+        var btn = $("btn-webauthn-unlock");
+        btn.disabled = true;
+        waGetAssertion(rec.credentialId, rec.prfSalt, rec.mode === "prf").then(function (assertion) {
+          var wkPromise;
+          if (rec.mode === "prf") {
+            var s = waPrfSecretFrom(assertion);
+            if (!s) throw new Error("prf-unavailable");
+            wkPromise = waDerivePrfWrapKey(s, b64decode(rec.prfSalt));
+          } else {
+            if (!rec.duk) throw new Error("no-duk");
+            wkPromise = waWrapKeyFromRaw(b64decode(rec.duk));
+          }
+          return wkPromise.then(function (wk) { return unwrapKeyWith(wk, rec.wrappedKey); });
+        }).then(function (vk) {
+          return decryptPayload(vk, vaultBlob).then(function (ents) {
+            vaultKey = vk;
+            entries = ents;
+            btn.disabled = false;
+            enterApp();
+            toast("指紋認証で解除しました。");
+          });
+        }).catch(function (err) {
+          btn.disabled = false;
+          if (err && err.message === "prf-unavailable") {
+            showError("webauthn-error", "この環境では PRF（認証器の秘密）を取得できませんでした。マスターパスワードで解除するか、指紋を登録し直してください。");
+          } else {
+            showError("webauthn-error", "指紋認証で解除できませんでした。マスターパスワードで解除してください。（保管庫が別のものに置き換わった場合は、指紋の再登録が必要です）");
+          }
+        });
+      }
+      function waDisable() {
+        openConfirm({
+          title: "指紋解錠を無効化",
+          text: "この端末での指紋解錠を無効化します。保管庫本体とマスターパスワードには影響しません。なお、端末やブラウザに登録されたパスキー自体はこのアプリからは削除できません。不要であれば端末／ブラウザの設定から削除してください。",
+          okLabel: "無効化する",
+          action: function () {
+            waClearRecord();
+            toast("指紋解錠を無効化しました。");
           }
         });
       }
@@ -1318,6 +1648,7 @@
       }
       function takeRemote(remote, fileIdNote) {
         vaultBlob = remote;
+        waClearRecord();
         persistVault();
         setSyncedMeta(remote);
         driveStatus("Driveの新しい版（版 " + (remote.revision || 0) + "）を取り込みました。" + (fileIdNote || ""));
@@ -1412,6 +1743,7 @@
           okLabel: "Driveの版に置き換える",
           action: function () {
             vaultBlob = c.blob;
+            waClearRecord();
             persistVault();
             setSyncedMeta(c.blob);
             clearConflict();
@@ -1486,11 +1818,16 @@
         openVault(pw, vaultBlob).then(function (res) {
           vaultKey = res.key;
           entries = res.entries;
-          btn.disabled = false;
-          btn.textContent = "ロックを解除";
-          $("unlock-pass").value = "";
-          showError("unlock-error", "");
-          enterApp();
+          var mig = res.legacy
+            ? migrateLegacyVault(pw).catch(function () { /* 移行に失敗しても旧形式のまま開ける */ })
+            : Promise.resolve();
+          return mig.then(function () {
+            btn.disabled = false;
+            btn.textContent = "ロックを解除";
+            $("unlock-pass").value = "";
+            showError("unlock-error", "");
+            enterApp();
+          });
         }).catch(function () {
           btn.disabled = false;
           btn.textContent = "ロックを解除";
@@ -1545,6 +1882,9 @@
         toast(v ? "クライアントIDを保存しました。" : "クライアントIDを消去しました。");
       });
       $("btn-drive-sync").addEventListener("click", driveSync);
+      $("btn-webauthn-unlock").addEventListener("click", waUnlock);
+      $("btn-webauthn-register").addEventListener("click", waRegister);
+      $("btn-webauthn-disable").addEventListener("click", waDisable);
       $("btn-conflict-use-local").addEventListener("click", conflictUseLocal);
       $("btn-conflict-use-remote").addEventListener("click", conflictUseRemote);
       $("btn-conflict-export").addEventListener("click", conflictExport);
@@ -1560,6 +1900,7 @@
               localStorage.removeItem(LS_VAULT);
               localStorage.removeItem(LS_SYNCED);
               localStorage.removeItem(LS_CONFLICT);
+              localStorage.removeItem(LS_WEBAUTHN);
             } catch (e) { /* noop */ }
             vaultBlob = null;
             driveToken = null;
@@ -1623,6 +1964,7 @@
       } else if (storedVault) {
         /* 端末に暗号化済み保管庫が残っている場合は解錠画面から始める */
         showScreen("screen-unlock");
+        refreshWebAuthnUI();
         setTimeout(function () { $("unlock-pass").focus(); }, 50);
       } else {
         showScreen("screen-setup");
