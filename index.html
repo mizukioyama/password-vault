@@ -294,6 +294,44 @@
         transition: opacity 0.2s ease, transform 0.2s ease; z-index: 80; max-width: calc(100vw - 32px); text-align: center;
       }
       .toast.show { opacity: 1; transform: translate(-50%, 0); }
+      /* ---------- セキュリティ点検（v9） ---------- */
+      .sc-banner {
+        border: 1px solid var(--gold); background: var(--surface);
+        border-radius: var(--radius); padding: 10px 14px; margin-bottom: 14px;
+        font-size: 13.5px; cursor: pointer;
+      }
+      .sc-banner strong { color: var(--danger); }
+      .sc-score-line { font-size: 14px !important; }
+      .sc-score { font-size: 22px; color: var(--accent); margin: 0 4px; }
+      .sc-error { color: var(--danger); font-size: 13px; }
+      .sc-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+      .sc-tab[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+      .sc-device-card, .sc-item, .sc-history-card {
+        border: 1px solid var(--line); border-radius: var(--radius);
+        background: var(--surface); padding: 12px 14px; margin-bottom: 10px;
+      }
+      .sc-device-card h3, .sc-history-card h3 { font-size: 14.5px; margin: 0 0 4px; }
+      .sc-device-card p, .sc-history-card p { font-size: 12.5px; color: var(--ink-2); margin: 0 0 8px; }
+      .sc-badge {
+        display: inline-block; font-size: 11.5px; font-weight: 700;
+        border-radius: 999px; padding: 1px 9px; margin-left: 6px; vertical-align: 1px;
+        border: 1px solid var(--line); color: var(--ink-2);
+      }
+      .sc-badge-ok { background: var(--ok-bg); color: var(--accent); border-color: var(--accent); }
+      .sc-badge-action { background: var(--danger-bg); color: var(--danger); border-color: var(--danger); }
+      .sc-badge-expired { background: #f7ecd2; color: var(--gold); border-color: var(--gold); }
+      @media (prefers-color-scheme: dark) { .sc-badge-expired { background: #33301d; } }
+      .sc-badge-hold { background: var(--surface-2); color: var(--ink-2); }
+      .sc-item-head { font-size: 14px; font-weight: 700; margin-bottom: 2px; }
+      .sc-item-cond { font-size: 12.5px; color: var(--ink-2); margin: 0 0 8px; }
+      .sc-item-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+      .sc-item-actions .btn { min-height: 38px; padding: 6px 12px; font-size: 13px; }
+      .sc-steps { font-size: 12.5px; color: var(--ink-2); background: var(--surface-2); border-radius: 8px; padding: 8px 12px; margin: 0 0 8px; }
+      .sc-shot { max-width: 220px; max-height: 160px; border-radius: 8px; border: 1px solid var(--line); display: block; margin: 6px 0; }
+      .sc-flow-progress { font-size: 13px; font-weight: 700; }
+      .sc-next { outline: 2px solid var(--gold); outline-offset: 2px; }
+      .sc-size-note { font-size: 12px; color: var(--ink-2); }
+
       .hidden { display: none !important; }
       @media (prefers-reduced-motion: reduce) {
         * { transition: none !important; }
@@ -405,6 +443,10 @@
           </div>
         </div>
 
+        <div class="sc-banner hidden" id="seccheck-banner" role="button" tabindex="0" aria-label="セキュリティ点検の要約。クリックで点検パネルへ移動">
+          <span id="seccheck-banner-text">セキュリティ点検</span>
+        </div>
+
         <div class="toolbar">
           <div class="search-box">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
@@ -462,6 +504,89 @@
           <div class="backup-actions">
             <button type="button" class="btn" id="btn-unlocklog-clear">記録を消去する</button>
           </div>
+        </div>
+
+        <div id="seccheck-wrap">
+        <div class="backup-bar" id="seccheck-bar" style="margin-top:0; margin-bottom:18px;">
+          <h2>セキュリティ点検</h2>
+          <p>端末とGoogleアカウントの状態を月1回記録し、期限切れや弱点を警告します。ウイルス検知は行いません（AndroidはPlay プロテクト、MacはXProtectの実施日と結果を記録します）。点検データはパスワードとは別の暗号化ファイルに分離して保存され、壊れてもパスワード側には影響しません。</p>
+          <p class="sc-score-line">総合スコア <strong class="sc-score" id="sc-score">—</strong><span id="sc-score-note"></span></p>
+          <p class="sc-error hidden" id="sc-load-error" role="alert"></p>
+          <div class="sc-tabs" role="group" aria-label="点検の表示切り替え">
+            <button type="button" class="btn sc-tab" id="sc-tab-devices">端末・点検</button>
+            <button type="button" class="btn sc-tab" id="sc-tab-account">アカウント</button>
+            <button type="button" class="btn sc-tab" id="sc-tab-history">履歴</button>
+            <button type="button" class="btn sc-tab" id="sc-tab-settings">設定・同期</button>
+          </div>
+
+          <div id="sc-view-devices">
+            <div id="sc-device-list"></div>
+            <div class="backup-actions">
+              <button type="button" class="btn" id="sc-btn-add-device">端末を追加</button>
+            </div>
+            <div id="sc-flow-box" class="hidden">
+              <h3 id="sc-flow-title">点検</h3>
+              <p class="sc-flow-progress" id="sc-flow-progress"></p>
+              <div id="sc-flow-items"></div>
+              <div class="backup-actions">
+                <button type="button" class="btn btn-primary" id="sc-btn-finish">点検を完了する</button>
+                <button type="button" class="btn" id="sc-btn-close-flow">閉じる（記録は残ります）</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="sc-view-account" class="hidden">
+            <p>Googleアカウントの項目です（端末に紐づかない共通セット）。</p>
+            <div class="backup-actions">
+              <button type="button" class="btn btn-primary" id="sc-btn-account-flow">アカウントを点検する</button>
+            </div>
+          </div>
+
+          <div id="sc-view-history" class="hidden">
+            <div id="sc-history-list"></div>
+          </div>
+
+          <div id="sc-view-settings" class="hidden">
+            <label class="keep-check" style="margin-bottom:10px;"><input type="checkbox" id="sc-opt-banner" checked /><span>メイン画面の上部に点検バナーを表示する</span></label>
+            <label class="keep-check" style="margin-bottom:14px;"><input type="checkbox" id="sc-opt-tab" checked /><span>セキュリティ点検タブを表示する</span></label>
+            <h3>要約の書き出し（Muse連携）</h3>
+            <p>スコア・期限切れ・要対応の一覧をテキストにしてコピーします。Claudeのチャットに貼ると、アカウント側の点検結果と突き合わせできます。</p>
+            <div class="backup-actions">
+              <button type="button" class="btn btn-primary" id="sc-btn-summary">要約を書き出す</button>
+            </div>
+            <textarea class="input mono" id="sc-summary-text" rows="7" readonly placeholder="ここに要約が表示されます"></textarea>
+            <h3 style="margin-top:18px;">点検データの暗号化バックアップ</h3>
+            <p>点検データ専用のバックアップです（パスワードのバックアップとは別系統で、混ざりません）。読み込みは、書き出したときと同じ保管庫を開いている場合にできます（保管庫のバックアップを先に復元すると、その保管庫に紐づく点検バックアップも読めます）。</p>
+            <div class="backup-actions">
+              <button type="button" class="btn" id="sc-btn-export">点検バックアップを書き出す</button>
+              <button type="button" class="btn" id="sc-btn-import">点検バックアップを読み込む</button>
+              <input type="file" id="sc-file-import" accept=".json,.check" class="hidden" />
+            </div>
+            <h3 style="margin-top:18px;">点検データのGoogle Drive同期</h3>
+            <p>保管庫と同じOAuthクライアントIDを使い、暗号化済みの点検ファイルだけをDriveのアプリ専用領域に置きます（ファイル名・ファイルIDはパスワード側と別です）。通信はこのボタンを押したときだけです。</p>
+            <div class="backup-actions">
+              <button type="button" class="btn btn-primary" id="sc-btn-drive-sync">点検データをDriveと同期する</button>
+            </div>
+            <p class="sync-status" id="sc-drive-status" role="status"></p>
+            <div class="conflict-box hidden" id="sc-conflict-box">
+              <h3>点検データの同期の競合</h3>
+              <p id="sc-conflict-text"></p>
+              <div class="conflict-actions">
+                <button type="button" class="btn btn-primary" id="sc-btn-conflict-local">この端末の版を使う</button>
+                <button type="button" class="btn" id="sc-btn-conflict-remote">Driveの版を使う</button>
+                <button type="button" class="btn" id="sc-btn-conflict-export">競合コピーを書き出す</button>
+              </div>
+            </div>
+            <p class="sc-size-note" id="sc-size-note"></p>
+          </div>
+        </div>
+        <div class="backup-bar hidden" id="seccheck-hidden-bar" style="margin-top:0; margin-bottom:18px;">
+          <h2>セキュリティ点検</h2>
+          <p>点検タブは非表示になっています。</p>
+          <div class="backup-actions">
+            <button type="button" class="btn" id="sc-btn-show-tab">セキュリティ点検を表示する</button>
+          </div>
+        </div>
         </div>
 
         <div class="chips" id="chips" role="group" aria-label="カテゴリで絞り込み"></div>
@@ -590,6 +715,40 @@
           </div>
           <div class="modal-actions">
             <button type="button" class="btn" id="btn-entry-cancel">キャンセル</button>
+            <button type="submit" class="btn btn-primary">保存する</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ===== 点検：端末の追加・編集モーダル ===== -->
+    <div class="overlay" id="sc-device-overlay" role="dialog" aria-modal="true" aria-labelledby="sc-device-modal-title">
+      <div class="modal">
+        <div class="modal-head">
+          <h2 id="sc-device-modal-title">端末を追加</h2>
+          <button type="button" class="icon-btn" id="sc-btn-device-close" aria-label="閉じる">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+        <div class="error" id="sc-device-error" role="alert"></div>
+        <form id="sc-device-form" novalidate>
+          <div class="field">
+            <label for="sc-f-name">端末名 <span aria-hidden="true">＊</span></label>
+            <input class="input" id="sc-f-name" type="text" placeholder="例：Pixel 10a" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="sc-f-type">種別</label>
+            <select class="input" id="sc-f-type">
+              <option value="android">Android</option>
+              <option value="mac">macOS</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="sc-f-os">OSメモ（任意）</label>
+            <input class="input" id="sc-f-os" type="text" placeholder="例：Android 15" autocomplete="off" />
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn" id="sc-btn-device-cancel">キャンセル</button>
             <button type="submit" class="btn btn-primary">保存する</button>
           </div>
         </form>
@@ -1305,6 +1464,7 @@
         clearSessionKey();
         waAutoPrompted = false;
         autoTriedPw = null;
+        scOnLock();
         vaultKey = null;
         entries = null;
         revealedIds = {};
@@ -1638,6 +1798,7 @@
         renderChips();
         renderList();
         refreshDrivePanel();
+        scOnEnter();
         armAutoLock();
       }
       function fmtDate(iso) {
@@ -2399,6 +2560,815 @@
         downloadJSONFile(c.blob, "password-vault-conflict.vault.json");
         toast("競合コピーを書き出しました。このファイルは通常のバックアップとして読み込めます。");
       }
+
+      /* ============================================================
+         セキュリティ点検（v9 / 点検仕様V1）
+         - 保管庫とは同居・分離保管：解錠（VK）は共有するが、点検データは
+           別の鍵（CK。ランダム生成し VK で包む）で暗号化した別ファイル
+           （LS_CHECK）に保存する。点検ファイルの破損・削除・肥大が
+           パスワード側の読み書きに影響しないよう、読み込みは全て
+           try/catch で囲み、失敗しても enterApp は継続する。
+         - ウイルス検知はしない。Play プロテクト／XProtect の実施日と
+           結果を記録し、期限切れと弱点を警告するのが役割。
+         - 通信は Drive 同期（点検側）を本人が押したときだけ。スクショは
+           長辺1280pxに縮小し、暗号化側（点検ファイル内）にだけ保存する。
+         ============================================================ */
+      var LS_CHECK = "mvault.check.blob.v1";          // 暗号化済み点検ファイル（この端末）
+      var LS_CHECK_SYNCED = "mvault.check.drive.synced";
+      var LS_CHECK_CONFLICT = "mvault.check.drive.conflict";
+      var LS_CHECK_BANNER = "mvault.check.showBanner.v1"; // 端末内設定（既定ON）
+      var LS_CHECK_TAB = "mvault.check.showTab.v1";       // 端末内設定（既定ON）
+      var SC_VERIFY = "muse-security-check-verify-v1";
+      var SC_DRIVE_FILE_NAME = "mcheck-51bd08.dat";
+      var SC_SIZE_WARN = 20 * 1024 * 1024;
+
+      var SC_DEFS = {
+        android: [
+          { id: "A1", name: "OSアップデート", cond: "更新確認で「最新」", days: 30, steps: "設定アプリ → システム（またはデバイス情報）→ システムアップデートを開き、更新を確認する。" },
+          { id: "A2", name: "セキュリティパッチ", cond: "パッチ日が90日以内", days: 30, steps: "設定 → デバイス情報 → Androidバージョン →「Android セキュリティ パッチレベル」の日付を確認する。" },
+          { id: "A3", name: "Play プロテクト", cond: "スキャン実施済みで「有害なアプリは見つかりませんでした」", days: 30, key: true, steps: "Play ストア → プロフィールアイコン → Play プロテクト →「スキャン」を押す。結果が「有害なアプリは見つかりませんでした」ならOK。" },
+          { id: "A4", name: "画面ロック＋生体認証", cond: "ロックあり、指紋／顔のいずれか登録済み", days: 90, steps: "設定 → セキュリティ → 画面ロックと、指紋／顔認証の登録状態を確認する。" },
+          { id: "A5", name: "端末の暗号化", cond: "暗号化が有効", days: 180, steps: "設定 → セキュリティ → 暗号化（端末の暗号化）を確認する。通常は既定で有効。" },
+          { id: "A6", name: "バックアップ", cond: "Googleバックアップ有効・最終日が30日以内", days: 30, steps: "設定 → Google → バックアップがオンで、最終バックアップ日が30日以内か確認する。" },
+          { id: "A7", name: "端末を探す", cond: "「デバイスを探す」が有効", days: 90, steps: "設定 → セキュリティ →「デバイスを探す」がオンか確認する。" },
+          { id: "A8", name: "開発者オプション／USBデバッグ", cond: "どちらもオフ", days: 90, steps: "設定 → システム → 開発者オプションがオフか確認する。開発者オプション自体が表示されなければOK。表示される場合はUSBデバッグもオフか確認する。" },
+          { id: "A9", name: "アプリの更新", cond: "Play ストアに保留中の更新なし", days: 30, steps: "Play ストア → プロフィール → アプリとデバイスの管理で、保留中の更新がないか確認する。" }
+        ],
+        mac: [
+          { id: "M1", name: "macOSアップデート", cond: "更新確認で「最新」", days: 30, steps: "システム設定 → 一般 → ソフトウェアアップデートで「最新」か確認する。XProtectの更新もここに含まれる。" },
+          { id: "M2", name: "FileVault", cond: "オン", days: 180, key: true, steps: "システム設定 → プライバシーとセキュリティ → FileVault がオンか確認する。" },
+          { id: "M3", name: "ファイアウォール", cond: "オン", days: 180, steps: "システム設定 → ネットワーク → ファイアウォールがオンか確認する。" },
+          { id: "M4", name: "画面ロック", cond: "パスワードあり、ロックまでの時間が5分以内", days: 90, steps: "システム設定 → ロック画面で、パスワード要求のタイミングとロックまでの時間を確認する。" },
+          { id: "M5", name: "Macを探す", cond: "有効", days: 90, steps: "システム設定 → Apple Account → iCloud →「Macを探す」がオンか確認する。" },
+          { id: "M6", name: "バックアップ", cond: "最終バックアップが30日以内", days: 30, steps: "接続しているHDDへの最終バックアップ日が30日以内か確認する。" },
+          { id: "M7", name: "ブラウザ更新", cond: "Chromeが最新", days: 30, steps: "Chrome → 設定 →「Chromeについて」で最新か確認する。" }
+        ],
+        account: [
+          { id: "G1", name: "二段階認証", cond: "有効", days: 90, key: true, steps: "Googleアカウント → セキュリティとログイン →「2段階認証プロセス」がオンか確認する。" },
+          { id: "G2", name: "認証アプリ", cond: "登録済み", days: 90, steps: "Googleアカウント → セキュリティとログイン →「認証アプリ」が登録済みか確認する。" },
+          { id: "G3", name: "バックアップコード", cond: "取得し保管庫に保存済み", days: 180, steps: "バックアップコードを取得済みで、この保管庫に保存してあるか確認する。" },
+          { id: "G4", name: "再設定用メール", cond: "現在のアドレスで確認済み", days: 90, steps: "Googleアカウント → 個人情報 → メール → 再設定用のメールアドレスが、現在使っているアドレスで確認済みか確認する。" },
+          { id: "G5", name: "再設定用電話番号", cond: "現在の番号で登録済み", days: 90, steps: "Googleアカウント → セキュリティとログイン → 再設定用の電話番号が現在の番号か確認する。" },
+          { id: "G6", name: "サインイン中の端末", cond: "心当たりのない端末なし", days: 30, steps: "Googleアカウント → セキュリティ →「お使いのデバイス」で、心当たりのない端末がないか確認する。" },
+          { id: "G7", name: "セキュリティ警告", cond: "直近28日に警告なし", days: 30, steps: "GmailのGoogleからのセキュリティ通知と、アカウントの最近のセキュリティアクティビティで、直近28日に警告がないか確認する。" },
+          { id: "G8", name: "サードパーティアクセス", cond: "心当たりのない連携なし", days: 90, steps: "Googleアカウント → セキュリティ →「サードパーティ製のアプリとサービス」で、心当たりのない連携がないか確認する。" }
+        ]
+      };
+      function scDefsFor(type) { return SC_DEFS[type] || []; }
+      function scDefById(type, id) {
+        var defs = scDefsFor(type);
+        for (var i = 0; i < defs.length; i++) if (defs[i].id === id) return defs[i];
+        return null;
+      }
+      /* 配点：重要項目（key）は素点10、その他は5。全体・端末別とも
+         素点合計で割って100点に正規化する（仕様の正規化許可に基づく）。 */
+      function scWeight(def) { return def.key ? 10 : 5; }
+
+      var scBlob = null;       // 点検ファイル（暗号化済み）
+      var scKey = null;        // 点検鍵CK（解錠中のみ）
+      var scData = null;       // 復号済み点検データ（解錠中のみ）
+      var scState = "idle";    // idle | ready | error | none
+      var scFlowTarget = null; // 端末id または "account"
+      var scEditingDeviceId = null;
+
+      function scUid() { return Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36); }
+      function scToday() { return new Date().toISOString(); }
+      function scParseStored() {
+        try {
+          var raw = localStorage.getItem(LS_CHECK);
+          if (!raw) return null;
+          var b = JSON.parse(raw);
+          if (!b || b.format !== "muse-security-check" || !b.wrappedKey || !b.data) return null;
+          return b;
+        } catch (e) { return null; }
+      }
+      function scPersist() {
+        try { localStorage.setItem(LS_CHECK, JSON.stringify(scBlob)); } catch (e) { /* 保存できない環境ではメモリ保持のみ */ }
+      }
+      function scInitialData() {
+        var d2 = "2026-12-02T00:00:00.000Z"; // 2026-11-30〜12-02の実測日
+        return {
+          devices: [
+            { id: "dev-redmi14c", name: "Redmi 14C", type: "android", os: "Android（Redmi 14C）", retired: false, createdAt: d2 },
+            { id: "dev-z3", name: "Z3", type: "android", os: "Android タブレット", retired: false, createdAt: d2 },
+            { id: "dev-macbookair", name: "MacBook Air", type: "mac", os: "macOS（Apple M5）", retired: false, createdAt: d2 }
+          ],
+          results: {}, // key: 端末id または "account" -> { 項目id: {status, checkedAt, memo, shot} }
+          accountSeeded: true,
+          touched: false,
+          history: []
+        };
+      }
+      function scSeedAccount(data) {
+        var d2 = "2026-12-02T00:00:00.000Z";
+        data.results["account"] = {
+          G1: { status: "ok", checkedAt: d2, memo: "有効（2026-06-12から）" },
+          G2: { status: "action", checkedAt: d2, memo: "既知の弱点：認証アプリ未登録" },
+          G3: { status: "ok", checkedAt: d2, memo: "取得済み・保管庫に保存済み" },
+          G4: { status: "hold", checkedAt: d2, memo: "既知の弱点：再設定用メールが旧アドレスのまま（本人が先送りを決定）" },
+          G5: { status: "ok", checkedAt: d2, memo: "電話番号登録済み" },
+          G6: { status: "ok", checkedAt: d2, memo: "全て国内・不審な端末なし" },
+          G7: { status: "ok", checkedAt: d2, memo: "直近28日に警告なし" }
+        };
+      }
+      function scSeal() {
+        if (!scBlob || !scKey || !scData) return Promise.resolve();
+        scBlob.revision = (scBlob.revision || 0) + 1;
+        scBlob.updatedAt = scToday();
+        var payload = { verify: SC_VERIFY, data: scData };
+        return encryptJSON(scKey, payload).then(function (enc) {
+          scBlob.iv = enc.iv; scBlob.data = enc.data;
+          scPersist();
+        });
+      }
+      function scCreate() {
+        return generateVaultKey().then(function (ck) {
+          return wrapKeyWith(vaultKey, ck).then(function (wrapped) {
+            scKey = ck;
+            scData = scInitialData();
+            scSeedAccount(scData);
+            scBlob = {
+              format: "muse-security-check", version: 1,
+              wrappedKey: wrapped, iv: "", data: "",
+              revision: 0, updatedAt: scToday()
+            };
+            return scSeal();
+          });
+        });
+      }
+      function scLoad() {
+        scBlob = null; scKey = null; scData = null; scState = "idle";
+        var stored = scParseStored();
+        if (!stored) {
+          return scCreate().then(function () { scState = "ready"; })
+            .catch(function () { scState = "error"; });
+        }
+        scBlob = stored;
+        return unwrapKeyWith(vaultKey, stored.wrappedKey).then(function (ck) {
+          return decryptJSON(ck, stored.iv, stored.data).then(function (payload) {
+            if (!payload || payload.verify !== SC_VERIFY || !payload.data) throw new Error("check-verify-failed");
+            scKey = ck;
+            scData = payload.data;
+            if (!Array.isArray(scData.devices)) scData.devices = [];
+            if (!scData.results) scData.results = {};
+            if (!Array.isArray(scData.history)) scData.history = [];
+            scState = "ready";
+          });
+        }).catch(function () {
+          /* 点検ファイルが開けない（破損・別の保管庫の鍵など）場合でも
+             パスワード側は通常動作させる。点検側はエラー表示にする。 */
+          scKey = null; scData = null; scState = "error";
+        });
+      }
+      /* ---------- 状態判定・スコア ---------- */
+      function scResultOf(target, defId) {
+        if (!scData || !scData.results[target]) return null;
+        return scData.results[target][defId] || null;
+      }
+      function scEffectiveStatus(target, def) {
+        var r = scResultOf(target, def.id);
+        if (!r) return "unknown";
+        if (r.status === "ok") {
+          var ageDays = (Date.now() - new Date(r.checkedAt).getTime()) / 86400000;
+          if (ageDays > def.days) return "expired";
+        }
+        return r.status;
+      }
+      function scTargets() {
+        var list = [];
+        if (!scData) return list;
+        scData.devices.forEach(function (d) { if (!d.retired) list.push({ key: d.id, type: d.type, label: d.name }); });
+        list.push({ key: "account", type: "account", label: "Googleアカウント" });
+        return list;
+      }
+      function scScoreFor(targets) {
+        var totalW = 0, deduct = 0;
+        targets.forEach(function (t) {
+          scDefsFor(t.type).forEach(function (def) {
+            var w = scWeight(def);
+            totalW += w;
+            var st = scEffectiveStatus(t.key, def);
+            if (st === "action" || st === "unknown") deduct += w;
+            else if (st === "expired") deduct += w / 2;
+          });
+        });
+        if (!totalW) return 100;
+        return Math.max(0, Math.round(100 - deduct * 100 / totalW));
+      }
+      function scCounts() {
+        var c = { action: 0, expired: 0, unknown: 0, hold: 0, nextDue: null };
+        scTargets().forEach(function (t) {
+          scDefsFor(t.type).forEach(function (def) {
+            var st = scEffectiveStatus(t.key, def);
+            if (st === "action") c.action++;
+            else if (st === "expired") c.expired++;
+            else if (st === "unknown") c.unknown++;
+            else if (st === "hold") c.hold++;
+            if (st === "ok") {
+              var r = scResultOf(t.key, def.id);
+              var due = new Date(r.checkedAt).getTime() + def.days * 86400000;
+              if (!c.nextDue || due < c.nextDue) c.nextDue = due;
+            }
+          });
+        });
+        return c;
+      }
+      function scLastCheckOf(deviceId) {
+        var last = null;
+        var res = (scData && scData.results[deviceId]) || {};
+        Object.keys(res).forEach(function (k) {
+          var t = new Date(res[k].checkedAt).getTime();
+          if (!last || t > last) last = t;
+        });
+        return last;
+      }
+      /* ---------- 描画 ---------- */
+      function scBadgeHtml(st) {
+        if (st === "ok") return '<span class="sc-badge sc-badge-ok">OK</span>';
+        if (st === "action") return '<span class="sc-badge sc-badge-action">要対応</span>';
+        if (st === "expired") return '<span class="sc-badge sc-badge-expired">期限切れ</span>';
+        if (st === "hold") return '<span class="sc-badge sc-badge-hold">保留</span>';
+        return '<span class="sc-badge">未確認</span>';
+      }
+      function scShowBannerPref() { try { return localStorage.getItem(LS_CHECK_BANNER) !== "0"; } catch (e) { return true; } }
+      function scShowTabPref() { try { return localStorage.getItem(LS_CHECK_TAB) !== "0"; } catch (e) { return true; } }
+      function scRenderBanner() {
+        var banner = $("seccheck-banner");
+        if (!scShowBannerPref() || !scShowTabPref() || scState !== "ready") { banner.classList.add("hidden"); return; }
+        var c = scCounts();
+        var text;
+        if (c.action > 0) text = "セキュリティ点検：<strong>要対応 " + c.action + "件</strong>があります";
+        else if (c.expired > 0) text = "セキュリティ点検：期限切れ " + c.expired + "件があります";
+        else if (c.unknown > 0) text = "セキュリティ点検：未確認 " + c.unknown + "件があります";
+        else if (c.nextDue) text = "セキュリティ点検：次の点検目安は " + fmtDate(new Date(c.nextDue).toISOString()) + " 頃です";
+        else text = "セキュリティ点検：記録はまだありません";
+        $("seccheck-banner-text").innerHTML = text;
+        banner.classList.remove("hidden");
+      }
+      function scRenderAll() {
+        var showTab = scShowTabPref();
+        $("seccheck-bar").classList.toggle("hidden", !showTab);
+        $("seccheck-hidden-bar").classList.toggle("hidden", showTab);
+        if (!showTab) { $("seccheck-banner").classList.add("hidden"); return; }
+        var errEl = $("sc-load-error");
+        if (scState === "error") {
+          errEl.textContent = "点検データを開けませんでした（ファイルの破損、または保管庫が置き換わった可能性があります）。パスワード側は通常どおり使えます。点検データを作り直す場合は、下のボタンから再作成できます（以前の点検記録は失われます）。";
+          errEl.classList.remove("hidden");
+          if (!$("sc-btn-recreate")) {
+            var b = document.createElement("button");
+            b.type = "button"; b.className = "btn btn-danger"; b.id = "sc-btn-recreate";
+            b.textContent = "点検データを作り直す";
+            b.addEventListener("click", function () {
+              try { localStorage.removeItem(LS_CHECK); } catch (e) { /* noop */ }
+              scLoad().then(function () { scRenderAll(); toast("点検データを作り直しました。"); });
+            });
+            errEl.after(b);
+          }
+        } else {
+          errEl.classList.add("hidden");
+        }
+        if (scState !== "ready") { $("sc-score").textContent = "—"; scRenderBanner(); return; }
+        var score = scScoreFor(scTargets());
+        $("sc-score").textContent = score + "点";
+        var c = scCounts();
+        $("sc-score-note").textContent = "（要対応 " + c.action + "件・期限切れ " + c.expired + "件・未確認 " + c.unknown + "件・保留 " + c.hold + "件）";
+        $("sc-opt-banner").checked = scShowBannerPref();
+        $("sc-opt-tab").checked = true;
+        scRenderDevices();
+        scRenderHistory();
+        scRenderFlow();
+        scRenderSizeNote();
+        scRenderBanner();
+      }
+      function scRenderSizeNote() {
+        var raw = "";
+        try { raw = localStorage.getItem(LS_CHECK) || ""; } catch (e) { /* noop */ }
+        var mb = (raw.length / (1024 * 1024)).toFixed(1);
+        $("sc-size-note").textContent = "点検ファイルの大きさ：約 " + mb + " MB" + (raw.length > SC_SIZE_WARN ? "（目安の20MBを超えています。古い履歴のスクショを外すことを検討してください）" : "");
+      }
+      function scRenderDevices() {
+        var box = $("sc-device-list");
+        box.innerHTML = "";
+        if (!scData) return;
+        scData.devices.forEach(function (d) {
+          var card = document.createElement("div");
+          card.className = "sc-device-card";
+          var score = scScoreFor([{ key: d.id, type: d.type }]);
+          var last = scLastCheckOf(d.id);
+          var statusBadge = d.retired ? '<span class="sc-badge sc-badge-hold">使用終了</span>' : "";
+          card.innerHTML =
+            "<h3>" + esc(d.name) + statusBadge + "</h3>" +
+            "<p>" + (d.type === "mac" ? "macOS" : "Android") + (d.os ? " ・ " + esc(d.os) : "") +
+            " ・ スコア " + score + "点 ・ 最終点検 " + (last ? fmtDate(new Date(last).toISOString()) : "なし") + "</p>";
+          var actions = document.createElement("div");
+          actions.className = "sc-item-actions";
+          if (!d.retired) {
+            var bCheck = document.createElement("button");
+            bCheck.type = "button"; bCheck.className = "btn btn-primary"; bCheck.textContent = "点検する";
+            bCheck.setAttribute("data-sc-check", d.id);
+            bCheck.addEventListener("click", function () { scOpenFlow(d.id); });
+            actions.appendChild(bCheck);
+          }
+          var bEdit = document.createElement("button");
+          bEdit.type = "button"; bEdit.className = "btn"; bEdit.textContent = "編集";
+          bEdit.addEventListener("click", function () { scOpenDeviceModal(d); });
+          actions.appendChild(bEdit);
+          var bRetire = document.createElement("button");
+          bRetire.type = "button"; bRetire.className = "btn"; bRetire.textContent = d.retired ? "使用中に戻す" : "使用終了にする";
+          bRetire.addEventListener("click", function () {
+            scData.touched = true;
+            d.retired = !d.retired;
+            scSeal().then(function () { scRenderAll(); toast(d.retired ? "使用終了にしました（履歴は残ります）。" : "使用中に戻しました。"); });
+          });
+          actions.appendChild(bRetire);
+          card.appendChild(actions);
+          box.appendChild(card);
+        });
+      }
+      function scFlowDefs() {
+        if (!scFlowTarget) return { defs: [], label: "" };
+        if (scFlowTarget === "account") return { defs: scDefsFor("account"), label: "Googleアカウント" };
+        var d = null;
+        scData.devices.forEach(function (x) { if (x.id === scFlowTarget) d = x; });
+        if (!d) return { defs: [], label: "" };
+        return { defs: scDefsFor(d.type), label: d.name };
+      }
+      function scRenderFlow() {
+        var box = $("sc-flow-box");
+        if (!scFlowTarget || scState !== "ready") { box.classList.add("hidden"); return; }
+        var info = scFlowDefs();
+        if (!info.defs.length) { box.classList.add("hidden"); return; }
+        box.classList.remove("hidden");
+        $("sc-flow-title").textContent = "点検：" + info.label;
+        var wrap = $("sc-flow-items");
+        wrap.innerHTML = "";
+        var done = 0, firstOpen = null;
+        info.defs.forEach(function (def) {
+          var st = scEffectiveStatus(scFlowTarget, def);
+          var r = scResultOf(scFlowTarget, def.id);
+          if (r) done++;
+          var item = document.createElement("div");
+          item.className = "sc-item";
+          item.id = "sc-item-" + def.id;
+          if (!r && !firstOpen) firstOpen = item;
+          var shotHtml = r && r.shot ? '<img class="sc-shot" alt="結果のスクショ" src="' + r.shot + '" /><button type="button" class="btn" data-sc-shot-del="' + def.id + '">スクショを外す</button>' : "";
+          item.innerHTML =
+            '<div class="sc-item-head">' + def.id + " " + esc(def.name) + scBadgeHtml(st) + "</div>" +
+            '<p class="sc-item-cond">OKの条件：' + esc(def.cond) + " ・ 有効期限 " + def.days + "日" + (r ? " ・ 確認日 " + fmtDate(r.checkedAt) : "") + "</p>" +
+            '<div class="sc-steps hidden" id="sc-steps-' + def.id + '">' + esc(def.steps) + "</div>" +
+            '<div class="sc-item-actions">' +
+            '<button type="button" class="btn" data-sc-steps="' + def.id + '">手順を見る</button>' +
+            '<button type="button" class="btn btn-primary" data-sc-set="ok" data-sc-id="' + def.id + '">OK</button>' +
+            '<button type="button" class="btn" data-sc-set="action" data-sc-id="' + def.id + '">要対応</button>' +
+            '<button type="button" class="btn" data-sc-set="unknown" data-sc-id="' + def.id + '">未確認に戻す</button>' +
+            '<button type="button" class="btn" data-sc-set="hold" data-sc-id="' + def.id + '">保留</button>' +
+            "</div>" +
+            '<div class="field" style="margin-bottom:8px;"><label for="sc-memo-' + def.id + '">メモ</label>' +
+            '<input class="input" id="sc-memo-' + def.id + '" type="text" value="' + esc(r ? (r.memo || "") : "") + '" placeholder="確認した内容のメモ" /></div>' +
+            '<div class="field" style="margin-bottom:0;"><label for="sc-shot-' + def.id + '">結果のスクショ（任意・1枚まで）</label>' +
+            '<input class="input" id="sc-shot-' + def.id + '" type="file" accept="image/*" />' + shotHtml + "</div>";
+          wrap.appendChild(item);
+        });
+        if (firstOpen) firstOpen.classList.add("sc-next");
+        $("sc-flow-progress").textContent = done + " / " + info.defs.length + " 件 記録済み" + (firstOpen ? "（次は枠で囲んだ項目です）" : "（全項目記録済み）");
+        /* 項目内ボタンの配線 */
+        wrap.querySelectorAll("[data-sc-set]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            scSetResult(btn.getAttribute("data-sc-id"), btn.getAttribute("data-sc-set"));
+          });
+        });
+        wrap.querySelectorAll("[data-sc-steps]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            $("sc-steps-" + btn.getAttribute("data-sc-steps")).classList.toggle("hidden");
+          });
+        });
+        wrap.querySelectorAll("[data-sc-shot-del]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var id = btn.getAttribute("data-sc-shot-del");
+            var r = scResultOf(scFlowTarget, id);
+            if (r) { delete r.shot; scSeal().then(function () { scRenderAll(); }); }
+          });
+        });
+        info.defs.forEach(function (def) {
+          var memoEl = $("sc-memo-" + def.id);
+          if (memoEl) memoEl.addEventListener("change", function () {
+            var r = scResultOf(scFlowTarget, def.id);
+            if (r) { r.memo = memoEl.value.trim(); scSeal(); }
+          });
+          var shotEl = $("sc-shot-" + def.id);
+          if (shotEl) shotEl.addEventListener("change", function () {
+            var file = shotEl.files && shotEl.files[0];
+            if (file) scAttachShot(def.id, file);
+          });
+        });
+      }
+      function scSetResult(defId, status) {
+        scData.touched = true;
+        if (!scData.results[scFlowTarget]) scData.results[scFlowTarget] = {};
+        if (status === "unknown") {
+          delete scData.results[scFlowTarget][defId];
+        } else {
+          var prev = scData.results[scFlowTarget][defId] || {};
+          var memoEl = $("sc-memo-" + defId);
+          scData.results[scFlowTarget][defId] = {
+            status: status,
+            checkedAt: scToday(),
+            memo: memoEl ? memoEl.value.trim() : (prev.memo || ""),
+            shot: prev.shot
+          };
+          if (!scData.results[scFlowTarget][defId].shot) delete scData.results[scFlowTarget][defId].shot;
+        }
+        scSeal().then(function () { scRenderAll(); });
+      }
+      function scAttachShot(defId, file) {
+        var url = URL.createObjectURL(file);
+        var img = new Image();
+        img.onload = function () {
+          var max = 1280;
+          var scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+          var w = Math.max(1, Math.round(img.naturalWidth * scale));
+          var h = Math.max(1, Math.round(img.naturalHeight * scale));
+          var canvas = document.createElement("canvas");
+          canvas.width = w; canvas.height = h;
+          canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+          URL.revokeObjectURL(url);
+          var dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+          if (!scData.results[scFlowTarget]) scData.results[scFlowTarget] = {};
+          var prev = scData.results[scFlowTarget][defId] || { status: "unknown", checkedAt: scToday(), memo: "" };
+          scData.touched = true;
+          prev.shot = dataUrl;
+          scData.results[scFlowTarget][defId] = prev;
+          scSeal().then(function () { scRenderAll(); toast("スクショを添付しました（暗号化して保存します）。"); });
+        };
+        img.onerror = function () { URL.revokeObjectURL(url); toast("画像を読み取れませんでした。"); };
+        img.src = url;
+      }
+      function scOpenFlow(target) {
+        scFlowTarget = target;
+        scShowView(target === "account" ? "account" : "devices");
+        scRenderFlow();
+        var box = $("sc-flow-box");
+        if (box) box.scrollIntoView({ block: "start" });
+      }
+      function scFinishFlow() {
+        if (!scFlowTarget) return;
+        scData.touched = true;
+        var info = scFlowDefs();
+        var snapshotResults = {};
+        var res = scData.results[scFlowTarget] || {};
+        Object.keys(res).forEach(function (k) {
+          snapshotResults[k] = { status: res[k].status, checkedAt: res[k].checkedAt, memo: res[k].memo || "" };
+        });
+        var score = scScoreFor([{ key: scFlowTarget, type: scFlowTarget === "account" ? "account" : (function () { var t = ""; scData.devices.forEach(function (d) { if (d.id === scFlowTarget) t = d.type; }); return t; })() }]);
+        scData.history.unshift({
+          id: scUid(), at: scToday(), target: scFlowTarget, label: info.label, score: score, results: snapshotResults
+        });
+        scData.history = scData.history.slice(0, 24);
+        scSeal().then(function () {
+          scFlowTarget = null;
+          scRenderAll();
+          toast("点検を完了し、履歴に残しました。");
+        });
+      }
+      function scRenderHistory() {
+        var box = $("sc-history-list");
+        box.innerHTML = "";
+        if (!scData || !scData.history.length) {
+          box.innerHTML = "<p>まだ点検履歴がありません。</p>";
+          return;
+        }
+        scData.history.forEach(function (h) {
+          var card = document.createElement("div");
+          card.className = "sc-history-card";
+          var counts = { ok: 0, action: 0, hold: 0 };
+          Object.keys(h.results || {}).forEach(function (k) {
+            var s = h.results[k].status;
+            if (s === "ok") counts.ok++;
+            else if (s === "action") counts.action++;
+            else if (s === "hold") counts.hold++;
+          });
+          card.innerHTML = "<h3>" + esc(h.label) + "</h3><p>" + fmtDate(h.at) + " ・ スコア " + h.score + "点 ・ OK " + counts.ok + "件／要対応 " + counts.action + "件／保留 " + counts.hold + "件</p>";
+          box.appendChild(card);
+        });
+      }
+      function scShowView(name) {
+        ["devices", "account", "history", "settings"].forEach(function (v) {
+          $("sc-view-" + v).classList.toggle("hidden", v !== name);
+          $("sc-tab-" + v).setAttribute("aria-pressed", v === name ? "true" : "false");
+        });
+        if (name !== "devices" && name !== "account") { /* フローは各ビュー内に保持 */ }
+        if (name === "account" && scFlowTarget === "account") scRenderFlow();
+      }
+      /* ---------- 端末モーダル ---------- */
+      function scOpenDeviceModal(device) {
+        scEditingDeviceId = device ? device.id : null;
+        $("sc-device-modal-title").textContent = device ? "端末を編集" : "端末を追加";
+        showError("sc-device-error", "");
+        $("sc-f-name").value = device ? device.name : "";
+        $("sc-f-type").value = device ? device.type : "android";
+        $("sc-f-os").value = device ? (device.os || "") : "";
+        openOverlay("sc-device-overlay");
+        setTimeout(function () { $("sc-f-name").focus(); }, 50);
+      }
+      function scSaveDevice(ev) {
+        ev.preventDefault();
+        var name = $("sc-f-name").value.trim();
+        if (!name) { showError("sc-device-error", "端末名を入力してください。"); return; }
+        scData.touched = true;
+        if (scEditingDeviceId) {
+          scData.devices.forEach(function (d) {
+            if (d.id === scEditingDeviceId) { d.name = name; d.type = $("sc-f-type").value; d.os = $("sc-f-os").value.trim(); }
+          });
+        } else {
+          scData.devices.push({ id: "dev-" + scUid(), name: name, type: $("sc-f-type").value, os: $("sc-f-os").value.trim(), retired: false, createdAt: scToday() });
+        }
+        scSeal().then(function () {
+          closeOverlay("sc-device-overlay");
+          scRenderAll();
+          toast("端末を保存しました。");
+        });
+      }
+      /* ---------- 要約 ---------- */
+      function scSummaryText() {
+        var lines = [];
+        var c = scCounts();
+        lines.push("セキュリティ点検 要約（" + fmtDate(scToday()) + "）");
+        lines.push("総合スコア：" + scScoreFor(scTargets()) + "点（要対応 " + c.action + "件・期限切れ " + c.expired + "件・未確認 " + c.unknown + "件・保留 " + c.hold + "件）");
+        scTargets().forEach(function (t) {
+          lines.push("");
+          lines.push("■ " + t.label + "（スコア " + scScoreFor([t]) + "点）");
+          scDefsFor(t.type).forEach(function (def) {
+            var st = scEffectiveStatus(t.key, def);
+            var r = scResultOf(t.key, def.id);
+            var label = st === "ok" ? "OK" : st === "action" ? "要対応" : st === "expired" ? "期限切れ" : st === "hold" ? "保留" : "未確認";
+            lines.push("- " + def.id + " " + def.name + "：" + label + (r ? "（確認日 " + fmtDate(r.checkedAt) + (r.memo ? "／" + r.memo : "") + "）" : ""));
+          });
+        });
+        return lines.join("\n");
+      }
+      /* ---------- 点検側 Drive 同期（既存OAuthクライアント流用・別ファイル） ---------- */
+      function scDriveStatus(msg) { $("sc-drive-status").textContent = msg || ""; }
+      function scGetSynced() {
+        try { var v = JSON.parse(localStorage.getItem(LS_CHECK_SYNCED) || "null"); return v && typeof v.revision === "number" ? v : null; } catch (e) { return null; }
+      }
+      function scSetSynced(blob) {
+        try { localStorage.setItem(LS_CHECK_SYNCED, JSON.stringify({ revision: blob.revision || 0, updatedAt: blob.updatedAt || "" })); } catch (e) { /* noop */ }
+      }
+      function scGetConflict() {
+        try { var v = JSON.parse(localStorage.getItem(LS_CHECK_CONFLICT) || "null"); return v && v.blob ? v : null; } catch (e) { return null; }
+      }
+      function scRefreshConflictUI() {
+        var c = scGetConflict();
+        $("sc-conflict-box").classList.toggle("hidden", !c);
+        if (c) {
+          $("sc-conflict-text").textContent = "この端末の点検データ（版 " + (scBlob ? (scBlob.revision || 0) : "?") + "）と Drive の版（版 " + (c.blob.revision || "?") + "）が別々に編集されています。どちらも消していません。使う方を選んでください。";
+        }
+      }
+      function scDriveFind(token) {
+        var q = encodeURIComponent("name = '" + SC_DRIVE_FILE_NAME + "'");
+        var fields = encodeURIComponent("files(id,name,modifiedTime)");
+        return driveFetch(token, "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=" + q + "&fields=" + fields)
+          .then(function (res) { return res.json(); })
+          .then(function (json) { return (json.files && json.files[0]) || null; });
+      }
+      function scDriveDownload(token, fileId) {
+        return driveFetch(token, "https://www.googleapis.com/drive/v3/files/" + fileId + "?alt=media")
+          .then(function (res) { return res.text(); })
+          .then(function (text) {
+            var blob = JSON.parse(text);
+            if (!blob || blob.format !== "muse-security-check" || !blob.wrappedKey || !blob.data) throw new Error("remote-invalid");
+            return blob;
+          });
+      }
+      function scDriveUploadNew(token, blobObj) {
+        var boundary = "mcheck" + Date.now().toString(36);
+        var meta = JSON.stringify({ name: SC_DRIVE_FILE_NAME, parents: ["appDataFolder"] });
+        var body = "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + meta +
+          "\r\n--" + boundary + "\r\nContent-Type: application/json\r\n\r\n" + JSON.stringify(blobObj) +
+          "\r\n--" + boundary + "--";
+        return driveFetch(token, "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart", {
+          method: "POST",
+          headers: { "Content-Type": "multipart/related; boundary=" + boundary },
+          body: body
+        }).then(function (res) { return res.json(); });
+      }
+      function scDriveUploadUpdate(token, fileId, blobObj) {
+        return driveFetch(token, "https://www.googleapis.com/upload/drive/v3/files/" + fileId + "?uploadType=media", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(blobObj)
+        }).then(function (res) { return res.json(); });
+      }
+      function scTakeRemote(remote) {
+        scBlob = remote;
+        scPersist();
+        scSetSynced(remote);
+        return scLoad().then(function () {
+          scRenderAll();
+          scDriveStatus("Driveの新しい版（版 " + (remote.revision || 0) + "）を取り込みました。");
+        });
+      }
+      function scDriveSync() {
+        if (!getClientId()) { scDriveStatus("クライアントIDが未設定のため、接続していません（保管庫のDrive同期欄で設定してください）。"); return; }
+        if (scState !== "ready" || !scBlob) { scDriveStatus("点検データが開けていないため、同期できません。"); return; }
+        var btn = $("sc-btn-drive-sync");
+        btn.disabled = true;
+        scDriveStatus("Googleに接続しています…");
+        getAccessToken().then(function (token) {
+          return scDriveFind(token).then(function (file) {
+            if (!file) {
+              return scDriveUploadNew(token, scBlob).then(function () {
+                scSetSynced(scBlob);
+                scDriveStatus("Driveに点検ファイルを新規に置きました（版 " + (scBlob.revision || 0) + "）。");
+              });
+            }
+            return scDriveDownload(token, file.id).then(function (remote) {
+              var synced = scGetSynced();
+              var localRev = scBlob.revision || 0;
+              var remoteRev = remote.revision || 0;
+              if (!synced) {
+                if (remoteRev === localRev) { scSetSynced(scBlob); scDriveStatus("すでに同期済みです（版 " + localRev + "）。"); return; }
+                if (!scData.touched) return scTakeRemote(remote);
+                try { localStorage.setItem(LS_CHECK_CONFLICT, JSON.stringify({ blob: remote, savedAt: scToday() })); } catch (e) { /* noop */ }
+                scRefreshConflictUI();
+                scDriveStatus("競合を検出しました。Driveの版を競合コピーとして残しました。");
+                return;
+              }
+              var remoteChanged = remoteRev !== synced.revision;
+              var localChanged = localRev !== synced.revision;
+              if (!remoteChanged && !localChanged) { scDriveStatus("すでに同期済みです（版 " + localRev + "）。"); return; }
+              if (remoteChanged && localChanged) {
+                try { localStorage.setItem(LS_CHECK_CONFLICT, JSON.stringify({ blob: remote, savedAt: scToday() })); } catch (e) { /* noop */ }
+                scRefreshConflictUI();
+                scDriveStatus("競合を検出しました。Driveの版を競合コピーとして残しました。");
+                return;
+              }
+              if (localChanged) {
+                return scDriveUploadUpdate(token, file.id, scBlob).then(function () {
+                  scSetSynced(scBlob);
+                  scDriveStatus("Driveに反映しました（版 " + localRev + "）。");
+                });
+              }
+              return scTakeRemote(remote);
+            });
+          });
+        }).catch(function (err) {
+          scDriveStatus("同期できませんでした：" + driveErrorText(err));
+        }).then(function () { btn.disabled = false; });
+      }
+      /* ---------- 点検側バックアップ ---------- */
+      function scExport() {
+        if (!scBlob) { toast("点検データがありません。"); return; }
+        var d = new Date();
+        var stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
+        downloadJSONFile(scBlob, "security-check-" + stamp + ".check.json");
+        toast("点検データの暗号化バックアップを書き出しました。");
+      }
+      function scImportFile(file) {
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          var blob;
+          try { blob = JSON.parse(String(reader.result)); } catch (e) { toast("ファイルを読み取れませんでした。"); return; }
+          if (!blob || blob.format !== "muse-security-check" || !blob.wrappedKey || !blob.data) {
+            toast("点検データのバックアップではないようです。");
+            return;
+          }
+          openConfirm({
+            title: "点検バックアップを読み込む",
+            text: "現在の点検データを、読み込むバックアップに置き換えます。パスワード側には影響しません。",
+            okLabel: "読み込む",
+            action: function () {
+              return unwrapKeyWith(vaultKey, blob.wrappedKey).then(function (ck) {
+                return decryptJSON(ck, blob.iv, blob.data);
+              }).then(function (payload) {
+                if (!payload || payload.verify !== SC_VERIFY) throw new Error("check-verify-failed");
+                scBlob = blob;
+                scPersist();
+                return scLoad().then(function () {
+                  scRenderAll();
+                  toast("点検バックアップを読み込みました。");
+                });
+              }).catch(function () {
+                showError("confirm-error", "この点検バックアップは、現在開いている保管庫の鍵では開けませんでした。");
+                return Promise.reject(new Error("check-import-failed"));
+              });
+            }
+          });
+        };
+        reader.readAsText(file);
+      }
+      /* ---------- 入口・後片付け ---------- */
+      function scOnEnter() {
+        scFlowTarget = null;
+        scLoad().then(function () {
+          scRenderAll();
+          scRefreshConflictUI();
+          scShowView("devices");
+        });
+      }
+      function scOnLock() {
+        scKey = null; scData = null; scBlob = null; scState = "idle"; scFlowTarget = null;
+        closeOverlay("sc-device-overlay");
+      }
+      /* ---------- 点検モジュールのイベント登録 ---------- */
+      $("sc-tab-devices").addEventListener("click", function () { scShowView("devices"); });
+      $("sc-tab-account").addEventListener("click", function () { scShowView("account"); });
+      $("sc-tab-history").addEventListener("click", function () { scShowView("history"); });
+      $("sc-tab-settings").addEventListener("click", function () { scShowView("settings"); scRefreshConflictUI(); });
+      $("sc-btn-add-device").addEventListener("click", function () { scOpenDeviceModal(null); });
+      $("sc-device-form").addEventListener("submit", scSaveDevice);
+      $("sc-btn-device-close").addEventListener("click", function () { closeOverlay("sc-device-overlay"); });
+      $("sc-btn-device-cancel").addEventListener("click", function () { closeOverlay("sc-device-overlay"); });
+      $("sc-btn-account-flow").addEventListener("click", function () {
+        /* アカウントのフローは端末ビュー内のフロー枠を流用し、アカウントビューへ寄せる */
+        scFlowTarget = "account";
+        $("sc-view-devices").classList.remove("hidden");
+        $("sc-view-account").classList.add("hidden");
+        $("sc-tab-devices").setAttribute("aria-pressed", "true");
+        $("sc-tab-account").setAttribute("aria-pressed", "false");
+        scRenderFlow();
+        $("sc-flow-box").scrollIntoView({ block: "start" });
+      });
+      $("sc-btn-finish").addEventListener("click", scFinishFlow);
+      $("sc-btn-close-flow").addEventListener("click", function () { scFlowTarget = null; scRenderFlow(); });
+      $("sc-opt-banner").addEventListener("change", function () {
+        try { localStorage.setItem(LS_CHECK_BANNER, $("sc-opt-banner").checked ? "1" : "0"); } catch (e) { /* noop */ }
+        scRenderBanner();
+      });
+      $("sc-opt-tab").addEventListener("change", function () {
+        try { localStorage.setItem(LS_CHECK_TAB, $("sc-opt-tab").checked ? "1" : "0"); } catch (e) { /* noop */ }
+        scRenderAll();
+      });
+      $("sc-btn-show-tab").addEventListener("click", function () {
+        try { localStorage.setItem(LS_CHECK_TAB, "1"); } catch (e) { /* noop */ }
+        scRenderAll();
+      });
+      $("seccheck-banner").addEventListener("click", function () {
+        $("seccheck-bar").scrollIntoView({ block: "start" });
+      });
+      $("sc-btn-summary").addEventListener("click", function () {
+        if (scState !== "ready") { toast("点検データが開けていません。"); return; }
+        var text = scSummaryText();
+        $("sc-summary-text").value = text;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () { toast("要約をコピーしました。"); })
+            .catch(function () { $("sc-summary-text").select(); toast("要約を表示しました。長押し／コピーで使ってください。"); });
+        } else {
+          $("sc-summary-text").select();
+          try { document.execCommand("copy"); } catch (e) { /* noop */ }
+          toast("要約をコピーしました。");
+        }
+      });
+      $("sc-btn-export").addEventListener("click", scExport);
+      $("sc-btn-import").addEventListener("click", function () { $("sc-file-import").click(); });
+      $("sc-file-import").addEventListener("change", function () {
+        var f = $("sc-file-import").files && $("sc-file-import").files[0];
+        scImportFile(f);
+        $("sc-file-import").value = "";
+      });
+      $("sc-btn-drive-sync").addEventListener("click", scDriveSync);
+      $("sc-btn-conflict-local").addEventListener("click", function () {
+        var c = scGetConflict();
+        if (!c || !getClientId()) return;
+        var btn = $("sc-btn-conflict-local");
+        btn.disabled = true;
+        getAccessToken().then(function (token) {
+          return scDriveFind(token).then(function (file) {
+            var p = file ? scDriveUploadUpdate(token, file.id, scBlob) : scDriveUploadNew(token, scBlob);
+            return p.then(function () {
+              scSetSynced(scBlob);
+              try { localStorage.removeItem(LS_CHECK_CONFLICT); } catch (e) { /* noop */ }
+              scRefreshConflictUI();
+              scDriveStatus("この端末の版を Drive に反映しました。競合は解消しました。");
+            });
+          });
+        }).catch(function (err) {
+          scDriveStatus("反映できませんでした：" + driveErrorText(err));
+        }).then(function () { btn.disabled = false; });
+      });
+      $("sc-btn-conflict-remote").addEventListener("click", function () {
+        var c = scGetConflict();
+        if (!c) return;
+        openConfirm({
+          title: "Driveの版を使う（点検データ）",
+          text: "この端末の点検データを、競合コピー（Driveの版）に置き換えます。パスワード側には影響しません。",
+          okLabel: "Driveの版に置き換える",
+          action: function () {
+            try { localStorage.removeItem(LS_CHECK_CONFLICT); } catch (e) { /* noop */ }
+            return scTakeRemote(c.blob).then(function () { scRefreshConflictUI(); });
+          }
+        });
+      });
+      $("sc-btn-conflict-export").addEventListener("click", function () {
+        var c = scGetConflict();
+        if (!c) return;
+        downloadJSONFile(c.blob, "security-check-conflict.check.json");
+        toast("競合コピーを書き出しました。");
+      });
+      $("sc-device-overlay").addEventListener("click", function (ev) {
+        if (ev.target === $("sc-device-overlay")) closeOverlay("sc-device-overlay");
+      });
 
       /* ---------- イベント登録 ---------- */
       document.querySelectorAll("[data-toggle-vis]").forEach(function (btn) {
