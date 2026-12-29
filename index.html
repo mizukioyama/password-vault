@@ -616,7 +616,12 @@
               バックアップを読み込む
             </button>
             <input type="file" id="file-app" accept=".json,.vault" class="hidden" />
+            <button type="button" class="btn" id="btn-restore-old">
+              解錠中のまま旧バックアップを復元
+            </button>
+            <input type="file" id="file-restore-old" accept=".json,.vault" class="hidden" />
           </div>
+          <p style="margin-top:10px;">「解錠中のまま旧バックアップを復元」は、通常の読み込みとは別の復旧用です。今開いている保管庫の鍵で旧バックアップを開けた場合だけ、その中身を今の保管庫へ戻します。マスターパスワードの入力は不要で、ロックもされません。開けなかった場合は何も変更しません。復元後は自動で同期しません。内容を確認してから、手動で同期してください。</p>
         </div>
 
         <div class="sync-bar">
@@ -1993,6 +1998,78 @@
                 throw new Error("import-failed");
               });
             }
+          });
+        };
+        reader.readAsText(file);
+      }
+
+      /* 解錠中のまま旧バックアップを復元（復旧用）:
+         通常の読み込み（置き換え＋ロック）とは別系統。今開いている
+         保管庫の鍵（VK）で旧バックアップの data を復号できた場合だけ、
+         その entries を今の保管庫へ戻す。salt・wrappedKey（マスター側の
+         包み）は今のものを変えず、VK で暗号化し直して保存する。
+         復号できなければ何も変更しない。指紋登録・解錠記録・同期情報は
+         消さない。復元後に自動同期はしない（同期は手動のみ）。 */
+      function handleRestoreOldFile(file) {
+        if (!file) return;
+        if (!vaultKey || !vaultBlob || !entries) {
+          toast("先に保管庫を解錠してください。");
+          return;
+        }
+        var reader = new FileReader();
+        reader.onload = function () {
+          var blob;
+          try {
+            blob = JSON.parse(String(reader.result));
+          } catch (e) {
+            toast("ファイルを読み取れませんでした。何も変更していません。");
+            return;
+          }
+          if (!blob || blob.format !== "muse-password-vault" || !blob.salt || !blob.iv || !blob.data) {
+            toast("このアプリのバックアップファイルではないようです。何も変更していません。");
+            return;
+          }
+          decryptPayload(vaultKey, blob).then(function (restoredEntries) {
+            var metaText = "";
+            if (blob.revision || blob.updatedAt) {
+              metaText = "（旧バックアップ情報：版 " + (blob.revision || "—") + " ・ 更新 " + (fmtDate(blob.updatedAt) || "—") + " ・ 登録 " + restoredEntries.length + " 件）";
+            }
+            openConfirm({
+              title: "解錠中のまま旧バックアップを復元",
+              text: "今開いている保管庫の鍵で、この旧バックアップを開けました" + metaText + "。復元すると、今の保管庫の中身（登録 " + entries.length + " 件）は旧バックアップの中身に置き換わります。マスターパスワードと解錠状態は今のまま変わりません。復元後は自動で同期しません。内容を確認してから、手動で同期してください。",
+              extraHtml:
+                '<div style="margin-top:14px;"><button type="button" class="btn" id="restore-export-now">先に現在のバックアップを書き出す</button></div>' +
+                '<div class="field" style="margin-top:14px;"><label><input type="checkbox" id="restore-exported-check" /> 現在のバックアップを書き出しました</label></div>',
+              okLabel: "旧バックアップを復元する",
+              onOpen: function () {
+                $("restore-export-now").addEventListener("click", function () { exportVault(); });
+              },
+              action: function () {
+                if (!$("restore-exported-check").checked) {
+                  showError("confirm-error", "先に現在のバックアップを書き出し、確認欄にチェックしてください。");
+                  return Promise.reject(new Error("not-exported"));
+                }
+                var prevEntries = entries;
+                entries = restoredEntries;
+                revealedIds = {};
+                return sealVault().then(function () {
+                  refreshStatus();
+                  renderList();
+                  toast("旧バックアップを復元しました。内容を確認してください。同期はまだしていません。");
+                }).catch(function (err) {
+                  entries = prevEntries;
+                  showError("confirm-error", "復元できませんでした。今の保管庫は変更していません。");
+                  throw err;
+                });
+              }
+            });
+          }).catch(function () {
+            openConfirm({
+              title: "復元できませんでした",
+              text: "この旧バックアップは、今開いている保管庫の鍵では開けませんでした（別の保管庫のバックアップの可能性があります）。何も変更していません。",
+              okLabel: "閉じる",
+              action: function () {}
+            });
           });
         };
         reader.readAsText(file);
@@ -3738,6 +3815,11 @@
       wireImport("btn-import-setup", "file-setup");
       wireImport("btn-import-unlock", "file-unlock");
       wireImport("btn-import-app", "file-app");
+      $("btn-restore-old").addEventListener("click", function () { $("file-restore-old").click(); });
+      $("file-restore-old").addEventListener("change", function () {
+        handleRestoreOldFile(this.files[0]);
+        this.value = "";
+      });
 
       $("btn-confirm-close").addEventListener("click", closeConfirm);
       $("btn-confirm-cancel").addEventListener("click", closeConfirm);
