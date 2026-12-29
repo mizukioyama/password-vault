@@ -2010,6 +2010,82 @@
          包み）は今のものを変えず、VK で暗号化し直して保存する。
          復号できなければ何も変更しない。指紋登録・解錠記録・同期情報は
          消さない。復元後に自動同期はしない（同期は手動のみ）。 */
+
+      /* 旧バックアップと今の内容をまとめる（マージ）:
+         - 片方にだけある項目は両方残す
+         - 同じ id で内容が同じなら1件にする
+         - 同じ id で内容が違い、更新日時が違えば新しいほうを残す
+         - 同じ id で内容が違い、更新日時が同じ／不明なら両方残す
+           （旧版側は新しい id と「（旧版）」付きの名前で追加）
+         - id が無い項目は、内容が完全に同じものが今の側にあれば1件にし、
+           違えば追加する（上書きしない）
+         カテゴリは項目ごとの値なので、まとめることで自然に両方が残る。
+         ゴミ箱・タグ・フォルダ・設定は保管庫ペイロードに無いため対象外。 */
+      function entryContentKey(e) {
+        return JSON.stringify([e.name || "", e.user || "", e.pass || "", e.url || "", e.category || "", e.memo || ""]);
+      }
+      function entryTime(e) {
+        var t = Date.parse(e.updatedAt || e.createdAt || "");
+        return isNaN(t) ? null : t;
+      }
+      function mergeEntries(current, oldList) {
+        var result = current.map(function (e) { return Object.assign({}, e); });
+        var counts = { added: 0, updated: 0, both: 0, kept: 0 };
+        var byId = {};
+        result.forEach(function (e, i) {
+          if (e.id && !(e.id in byId)) byId[e.id] = i;
+        });
+        var usedIds = {};
+        result.forEach(function (e) { if (e.id) usedIds[e.id] = true; });
+        oldList.forEach(function (e) { if (e.id) usedIds[e.id] = true; });
+        function newId() {
+          var id;
+          do { id = Date.now().toString(36) + Math.floor(Math.random() * 1e9).toString(36); } while (usedIds[id]);
+          usedIds[id] = true;
+          return id;
+        }
+        var seenOldIds = {};
+        var contentKeys = {};
+        result.forEach(function (e) { contentKeys[entryContentKey(e)] = true; });
+        oldList.forEach(function (oldEntry) {
+          var old = Object.assign({}, oldEntry);
+          if (old.id && !seenOldIds[old.id] && (old.id in byId)) {
+            seenOldIds[old.id] = true;
+            var idx = byId[old.id];
+            var cur = result[idx];
+            if (entryContentKey(cur) === entryContentKey(old)) {
+              var ct = entryTime(cur), ot = entryTime(old);
+              if (ot !== null && (ct === null || ot > ct)) result[idx] = old;
+              counts.kept++;
+              return;
+            }
+            var curT = entryTime(cur), oldT = entryTime(old);
+            if (curT !== null && oldT !== null && curT !== oldT) {
+              if (oldT > curT) {
+                if (cur.createdAt && old.createdAt && cur.createdAt < old.createdAt) old.createdAt = cur.createdAt;
+                result[idx] = old;
+                counts.updated++;
+              } else {
+                counts.kept++;
+              }
+              return;
+            }
+            old.id = newId();
+            if (!/（旧版）$/.test(old.name || "")) old.name = (old.name || "") + "（旧版）";
+            result.push(old);
+            counts.both++;
+            return;
+          }
+          if (old.id) seenOldIds[old.id] = true;
+          if (!old.id && contentKeys[entryContentKey(old)]) { counts.kept++; return; }
+          if (!old.id || result.some(function (e) { return e.id === old.id; })) old.id = newId();
+          result.push(old);
+          contentKeys[entryContentKey(old)] = true;
+          counts.added++;
+        });
+        counts.kept += result.length - counts.added - counts.both - counts.updated - counts.kept;
+        return { entries: result, counts: counts };
+      }
       function handleRestoreOldFile(file) {
         if (!file) return;
         if (!vaultKey || !vaultBlob || !entries) {
@@ -2034,10 +2110,16 @@
             if (blob.revision || blob.updatedAt) {
               metaText = "（旧バックアップ情報：版 " + (blob.revision || "—") + " ・ 更新 " + (fmtDate(blob.updatedAt) || "—") + " ・ 登録 " + restoredEntries.length + " 件）";
             }
+            var merged = mergeEntries(entries, restoredEntries);
+            var mc = merged.counts;
             openConfirm({
               title: "解錠中のまま旧バックアップを復元",
-              text: "今開いている保管庫の鍵で、この旧バックアップを開けました" + metaText + "。復元すると、今の保管庫の中身（登録 " + entries.length + " 件）は旧バックアップの中身に置き換わります。マスターパスワードと解錠状態は今のまま変わりません。復元後は自動で同期しません。内容を確認してから、手動で同期してください。",
+              text: "今開いている保管庫の鍵で、この旧バックアップを開けました" + metaText + "。今の保管庫は登録 " + entries.length + " 件です。マスターパスワードと解錠状態は今のまま変わりません。復元後は自動で同期しません。内容を確認してから、手動で同期してください。",
               extraHtml:
+                '<div class="field" style="margin-top:14px;"><label><input type="radio" name="restore-mode" value="merge" checked /> 今の内容とまとめる（推奨）</label>' +
+                '<p style="margin:6px 0 0;">旧版だけにある項目は追加し、同じ項目は新しいほうを残します。どちらが新しいか判断できない違いは、旧版を「（旧版）」付きで両方残します。まとめた後は登録 ' + merged.entries.length + ' 件になります（追加 ' + mc.added + ' 件／旧版の新しい内容で更新 ' + mc.updated + ' 件／両方残す ' + mc.both + ' 件／今のまま ' + mc.kept + ' 件）。</p></div>' +
+                '<div class="field" style="margin-top:10px;"><label><input type="radio" name="restore-mode" value="replace" /> 旧版で置き換える</label>' +
+                '<p style="margin:6px 0 0;">今の保管庫の中身は旧バックアップの中身（登録 ' + restoredEntries.length + ' 件）に置き換わります。</p></div>' +
                 '<div style="margin-top:14px;"><button type="button" class="btn" id="restore-export-now">先に現在のバックアップを書き出す</button></div>' +
                 '<div class="field" style="margin-top:14px;"><label><input type="checkbox" id="restore-exported-check" /> 現在のバックアップを書き出しました</label></div>',
               okLabel: "旧バックアップを復元する",
@@ -2049,13 +2131,17 @@
                   showError("confirm-error", "先に現在のバックアップを書き出し、確認欄にチェックしてください。");
                   return Promise.reject(new Error("not-exported"));
                 }
+                var modeEl = document.querySelector('input[name="restore-mode"]:checked');
+                var useMerge = !modeEl || modeEl.value !== "replace";
                 var prevEntries = entries;
-                entries = restoredEntries;
+                entries = useMerge ? merged.entries : restoredEntries;
                 revealedIds = {};
                 return sealVault().then(function () {
                   refreshStatus();
                   renderList();
-                  toast("旧バックアップを復元しました。内容を確認してください。同期はまだしていません。");
+                  toast(useMerge
+                    ? "旧バックアップを今の内容とまとめました（登録 " + entries.length + " 件）。内容を確認してください。同期はまだしていません。"
+                    : "旧バックアップを復元しました。内容を確認してください。同期はまだしていません。");
                 }).catch(function (err) {
                   entries = prevEntries;
                   showError("confirm-error", "復元できませんでした。今の保管庫は変更していません。");
