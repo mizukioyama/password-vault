@@ -620,8 +620,12 @@
               解錠中のまま旧バックアップを復元
             </button>
             <input type="file" id="file-restore-old" accept=".json,.vault" class="hidden" />
+            <button type="button" class="btn" id="btn-reset-master">
+              マスターパスワードを忘れた場合の再設定（解錠中のみ）
+            </button>
           </div>
           <p style="margin-top:10px;">「解錠中のまま旧バックアップを復元」は、通常の読み込みとは別の復旧用です。今開いている保管庫の鍵で旧バックアップを開けた場合だけ、その中身を今の保管庫へ戻します。マスターパスワードの入力は不要で、ロックもされません。開けなかった場合は何も変更しません。復元後は自動で同期しません。内容を確認してから、手動で同期してください。</p>
+          <p style="margin-top:10px;">「マスターパスワードを忘れた場合の再設定（解錠中のみ）」は、今のパスワードを入力せずに新しいマスターパスワードを設定する復旧用です。解錠中のこの端末を操作できる人は誰でも変更できるため、ご本人が今すぐ行う場合だけ使ってください。登録内容は変わりません。再設定後は自動で同期しません。新しいバックアップを書き出してから、手動で同期してください。</p>
         </div>
 
         <div class="sync-bar">
@@ -2205,6 +2209,91 @@
               if (err && (err.message === "weak" || err.message === "mismatch")) throw err;
               showError("confirm-error", "現在のパスワードが違います。");
               throw new Error("change-failed");
+            });
+          }
+        });
+      }
+
+      /* ---------- マスターパスワード再設定（解錠中のみ・忘れた場合の復旧） ----------
+         現在のパスワード入力なしで、解錠中の VK を新しいパスワード由来の
+         KEK で包み直す（新しい salt）。VK 自体は変えないため、登録内容と
+         指紋解錠の登録（VK を独立に包んでいる）はそのまま使える。
+         旧形式（v1）のままの場合は新しい VK を作るため、指紋登録は
+         無効になり、再登録が必要（実行前に警告する）。
+         通信は一切行わない。自動同期もしない。 */
+      function askResetMaster() {
+        if (!vaultKey || !vaultBlob || !entries) {
+          toast("保管庫を開いてから使ってください。");
+          return;
+        }
+        var legacy = !(vaultBlob.version === 2 && vaultBlob.wrappedKey);
+        var waRegistered = !!waRecord();
+        var warn = "現在のマスターパスワードを入力せずに、新しいマスターパスワードを設定します。" +
+          "解錠中のこの端末を操作できる人は誰でも変更できるため、ご本人が今すぐ行う場合だけ使ってください。" +
+          "登録内容は変わりません。すでに書き出した古いバックアップファイルは、古いパスワードで開ける状態のまま残ります。";
+        if (legacy && waRegistered) {
+          warn += "この保管庫は旧形式のため、再設定すると指紋解錠の登録は無効になります。再設定後に指紋認証を登録し直してください。";
+        } else if (waRegistered) {
+          warn += "指紋解錠の登録はそのまま使えます。";
+        }
+        openConfirm({
+          title: "マスターパスワードを忘れた場合の再設定（解錠中のみ）",
+          text: warn,
+          extraHtml:
+            '<div class="field" style="margin-top:14px;"><label for="rm-new">新しいマスターパスワード（12文字以上推奨）</label>' +
+            '<div class="pass-row"><input class="input mono" id="rm-new" type="password" autocomplete="new-password" />' +
+            '<button type="button" class="btn" id="rm-toggle" aria-label="パスワードの表示を切り替え">表示</button></div></div>' +
+            '<div class="field"><label for="rm-new2">新しいパスワード（確認）</label>' +
+            '<input class="input mono" id="rm-new2" type="password" autocomplete="new-password" /></div>',
+          okLabel: "再設定する",
+          onOpen: function () {
+            $("rm-toggle").addEventListener("click", function () {
+              var input = $("rm-new");
+              var show = input.type === "password";
+              input.type = show ? "text" : "password";
+              this.textContent = show ? "隠す" : "表示";
+            });
+          },
+          action: function () {
+            var nw = $("rm-new").value;
+            var nw2 = $("rm-new2").value;
+            if (nw.length < 8) { showError("confirm-error", "新しいパスワードは8文字以上にしてください（12文字以上推奨）。"); return Promise.reject(new Error("weak")); }
+            if (nw !== nw2) { showError("confirm-error", "新しいパスワードが一致しません。"); return Promise.reject(new Error("mismatch")); }
+            var vkPromise = legacy ? generateVaultKey() : Promise.resolve(vaultKey);
+            return vkPromise.then(function (vk) {
+              var salt = randomBytes(16);
+              return deriveKey(nw, salt, PBKDF2_ITERATIONS).then(function (kek) {
+                return wrapKeyWith(kek, vk);
+              }).then(function (wrapped) {
+                vaultKey = vk;
+                vaultBlob.salt = b64encode(salt);
+                vaultBlob.iterations = PBKDF2_ITERATIONS;
+                vaultBlob.version = 2;
+                vaultBlob.wrappedKey = wrapped;
+                return sealVault();
+              });
+            }).then(function () {
+              if (legacy && waRegistered) waClearRecord();
+              saveSessionKey();
+              setTimeout(function () {
+                openConfirm({
+                  title: "再設定しました",
+                  text: "新しいマスターパスワードを設定しました。すぐに新しいバックアップを書き出してください。" +
+                    "古いバックアップファイルは古いパスワードで開ける状態のまま残るため、新しいバックアップを保管し、古いものは安全に処分してください。" +
+                    "同期はまだしていません。新しいパスワードで開けることを確認してから、手動で同期してください。",
+                  extraHtml:
+                    '<div style="margin-top:14px;"><button type="button" class="btn btn-primary" id="rm-export-now">新しいバックアップを書き出す</button></div>',
+                  okLabel: "閉じる",
+                  onOpen: function () {
+                    $("rm-export-now").addEventListener("click", exportVault);
+                  },
+                  action: function () {}
+                });
+              }, 0);
+            }).catch(function (err) {
+              if (err && (err.message === "weak" || err.message === "mismatch")) throw err;
+              showError("confirm-error", "再設定できませんでした。保管庫は変更していません。");
+              throw new Error("reset-failed");
             });
           }
         });
@@ -3830,6 +3919,7 @@
       });
       $("btn-export").addEventListener("click", exportVault);
       $("btn-change-master").addEventListener("click", askChangeMaster);
+      $("btn-reset-master").addEventListener("click", askResetMaster);
 
       /* ---------- Drive同期パネルの操作 ---------- */
       $("btn-save-client-id").addEventListener("click", function () {
