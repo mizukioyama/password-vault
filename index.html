@@ -246,6 +246,10 @@
       .conflict-box p { margin: 0 0 12px; }
       .conflict-actions { display: flex; gap: 8px; flex-wrap: wrap; }
       .conflict-actions .btn { min-height: 44px; font-size: 13.5px; }
+      .revision-list { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+      .revision-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+      .revision-meta { font-size: 13px; color: var(--ink-2); }
+      .revision-row .btn { min-height: 44px; font-size: 13.5px; flex: none; }
 
       /* ---------- スマホ：コピー操作を押しやすく ---------- */
       @media (max-width: 640px) {
@@ -639,8 +643,13 @@
           <div id="drive-actions" class="hidden">
             <div class="backup-actions">
               <button type="button" class="btn btn-primary" id="btn-drive-sync">Driveと同期する</button>
+              <button type="button" class="btn" id="btn-drive-revisions">Driveの旧バージョンを書き出す</button>
             </div>
             <p class="sync-status" id="drive-status" role="status"></p>
+            <div id="drive-revisions" class="hidden">
+              <p style="margin-top:12px;">Driveに残っている旧バージョンの一覧です（新しい順）。「書き出す」を押すと、その版を暗号化バックアップファイルとして保存します。現在の保管庫やDriveの最新版は上書きしません。旧バージョンは通常、更新から約30日で自動削除されます。先に現在のバックアップも書き出しておいてください。</p>
+              <div class="revision-list" id="drive-revision-list"></div>
+            </div>
           </div>
           <div class="conflict-box hidden" id="conflict-box">
             <h3>同期の競合が残っています</h3>
@@ -1967,6 +1976,10 @@
                 entries = res.entries;
                 revealedIds = {};
                 persistVault();
+                /* 別の版に置き換わったので、前の版の同期情報・競合コピーは使わない
+                   （古い同期情報を基準に Drive を上書きしないため） */
+                try { localStorage.removeItem(LS_SYNCED); localStorage.removeItem(LS_CONFLICT); } catch (e) { /* noop */ }
+                refreshConflictUI();
                 /* 保管庫が別のものに置き換わったので、前の保管庫用の指紋登録は破棄する */
                 waClearRecord();
                 clearUnlockLog();
@@ -2307,8 +2320,25 @@
           return v && typeof v.revision === "number" ? v : null;
         } catch (e) { return null; }
       }
+      /* 内容の指紋（変更検出用。版番号が同じでも中身が違う版を
+         「同期済み」と誤認しないためのもの。暗号化データそのものから
+         作るため、平文は含まれない）。 */
+      function blobFingerprint(blob) {
+        if (!blob) return "";
+        var src = JSON.stringify([blob.format || "", blob.version || 0, blob.salt || "",
+          blob.iv || "", blob.data || "", blob.wrappedKey || null]);
+        var h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+        for (var i = 0; i < src.length; i++) {
+          var ch = src.charCodeAt(i);
+          h1 = Math.imul(h1 ^ ch, 2654435761);
+          h2 = Math.imul(h2 ^ ch, 1597334677);
+        }
+        h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+        h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+        return src.length + ":" + (h2 >>> 0).toString(16) + (h1 >>> 0).toString(16);
+      }
       function setSyncedMeta(blob) {
-        try { localStorage.setItem(LS_SYNCED, JSON.stringify({ revision: blob.revision || 0, updatedAt: blob.updatedAt || "" })); } catch (e) { /* noop */ }
+        try { localStorage.setItem(LS_SYNCED, JSON.stringify({ revision: blob.revision || 0, updatedAt: blob.updatedAt || "", fingerprint: blobFingerprint(blob) })); } catch (e) { /* noop */ }
       }
       function getConflict() {
         try {
@@ -2465,10 +2495,12 @@
               var synced = getSyncedMeta();
               var localRev = vaultBlob.revision || 0;
               var remoteRev = remote.revision || 0;
+              var localFp = blobFingerprint(vaultBlob);
+              var remoteFp = blobFingerprint(remote);
               if (!synced) {
-                /* 初回同期：版が同じなら一致扱い。空の保管庫ならDrive版を取り込む。
-                   中身のある保管庫同士が食い違う場合は競合として両方残す。 */
-                if (remoteRev === localRev) {
+                /* 初回同期：中身（指紋）が同じなら一致扱い。版番号が同じでも
+                   中身が違えば競合として両方残す。空の保管庫ならDrive版を取り込む。 */
+                if (remoteFp === localFp) {
                   setSyncedMeta(vaultBlob);
                   driveStatus("すでに同期済みです（版 " + localRev + "）。");
                 } else if (!entries || entries.length === 0) {
@@ -2479,8 +2511,15 @@
                 }
                 return;
               }
-              var remoteChanged = remoteRev !== synced.revision;
-              var localChanged = localRev !== synced.revision;
+              if (!synced.fingerprint && localFp !== remoteFp) {
+                /* 指紋を記録する前の同期情報しかない場合：どちらが変わったか
+                   版番号だけでは確定できないため、上書きせず競合として両方残す。 */
+                setConflict(remote);
+                driveStatus("この端末の版と Drive の版の中身が違います。どちらも消していません。下の欄で使う方を選んでください。");
+                return;
+              }
+              var remoteChanged = synced.fingerprint ? remoteFp !== synced.fingerprint : remoteRev !== synced.revision;
+              var localChanged = synced.fingerprint ? localFp !== synced.fingerprint : localRev !== synced.revision;
               if (!remoteChanged && !localChanged) {
                 driveStatus("すでに同期済みです（版 " + localRev + "）。");
                 return;
@@ -2559,6 +2598,105 @@
         if (!c) return;
         downloadJSONFile(c.blob, "password-vault-conflict.vault.json");
         toast("競合コピーを書き出しました。このファイルは通常のバックアップとして読み込めます。");
+      }
+
+      /* ---------- Drive旧バージョンの書き出し（復旧用） ----------
+         Drive のリビジョン一覧を表示し、選んだ版を暗号化バックアップとして
+         書き出すだけ。現在の保管庫・Driveの最新版は変更しない。
+         Drive の仕様上、旧版（blob）の内容は keepForever（保持）を
+         設定した版だけダウンロードできるため、書き出し前に保持を設定する
+         （保持した版は自動削除されなくなる。保持できるのは最大200版）。 */
+      var driveRevisionFileId = null;
+      function driveListRevisions(token, fileId) {
+        var all = [];
+        function page(pageToken) {
+          var fields = encodeURIComponent("nextPageToken,revisions(id,modifiedTime,size,keepForever,mimeType)");
+          var url = "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(fileId) +
+            "/revisions?pageSize=100&fields=" + fields +
+            (pageToken ? "&pageToken=" + encodeURIComponent(pageToken) : "");
+          return driveFetch(token, url).then(function (res) { return res.json(); }).then(function (json) {
+            all = all.concat(json.revisions || []);
+            return json.nextPageToken ? page(json.nextPageToken) : all;
+          });
+        }
+        return page(null);
+      }
+      function revisionExportFilename(blob, modifiedTime) {
+        var d = new Date(modifiedTime);
+        var stamp = isNaN(d.getTime()) ? "unknown" :
+          d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0") +
+          "-" + String(d.getHours()).padStart(2, "0") + String(d.getMinutes()).padStart(2, "0");
+        return "password-vault-drive-old-" + stamp + "-rev" + (blob.revision || 0) + ".vault.json";
+      }
+      function driveExportRevision(rev, btn) {
+        if (!driveRevisionFileId) return;
+        btn.disabled = true;
+        driveStatus("旧バージョンを書き出しています…");
+        getAccessToken().then(function (token) {
+          var base = "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(driveRevisionFileId) +
+            "/revisions/" + encodeURIComponent(rev.id);
+          var pin = rev.keepForever ? Promise.resolve() :
+            driveFetch(token, base, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ keepForever: true })
+            }).then(function (res) { return res.json(); });
+          return pin.then(function () {
+            return driveFetch(token, base + "?alt=media");
+          }).then(function (res) { return res.text(); }).then(function (text) {
+            var blob = JSON.parse(text);
+            if (!blob || blob.format !== "muse-password-vault" || !blob.salt || !blob.data) throw new Error("remote-invalid");
+            downloadJSONFile(blob, revisionExportFilename(blob, rev.modifiedTime));
+            driveStatus("旧バージョン（版 " + (blob.revision || 0) + " ・ " +
+              (fmtDateTime(Date.parse(rev.modifiedTime)) || "日付不明") +
+              "）を書き出しました。現在の保管庫は変更していません。");
+            toast("旧バージョンを書き出しました。通常のバックアップとして読み込めます。");
+          });
+        }).catch(function (err) {
+          driveStatus("旧バージョンを書き出せませんでした：" + driveErrorText(err));
+        }).then(function () { btn.disabled = false; });
+      }
+      function driveShowRevisions() {
+        if (!getClientId()) { driveStatus("クライアントIDが未設定のため、接続していません。"); return; }
+        var btn = $("btn-drive-revisions");
+        btn.disabled = true;
+        driveStatus("Driveの旧バージョンを確認しています…");
+        getAccessToken().then(function (token) {
+          return driveFindFile(token).then(function (file) {
+            if (!file) { driveStatus("Driveに保管庫ファイルがありません。"); return null; }
+            driveRevisionFileId = file.id;
+            return driveListRevisions(token, file.id);
+          });
+        }).then(function (revisions) {
+          if (!revisions) return;
+          var listEl = $("drive-revision-list");
+          listEl.innerHTML = "";
+          /* APIは古い順に返すため、新しい順に並べ替える。最後の1件が最新版。 */
+          var newestFirst = revisions.slice().reverse();
+          newestFirst.forEach(function (rev, idx) {
+            var row = document.createElement("div");
+            row.className = "revision-row";
+            var meta = document.createElement("div");
+            meta.className = "revision-meta";
+            var sizeKb = rev.size ? Math.max(1, Math.round(parseInt(rev.size, 10) / 1024)) + " KB" : "サイズ不明";
+            meta.textContent = (fmtDateTime(Date.parse(rev.modifiedTime)) || "日付不明") +
+              " ・ " + sizeKb + (idx === 0 ? " ・ 最新版" : "") + (rev.keepForever ? " ・ 保持済み" : "");
+            var b = document.createElement("button");
+            b.type = "button";
+            b.className = "btn";
+            b.textContent = "書き出す";
+            b.addEventListener("click", function () { driveExportRevision(rev, b); });
+            row.appendChild(meta);
+            row.appendChild(b);
+            listEl.appendChild(row);
+          });
+          $("drive-revisions").classList.remove("hidden");
+          driveStatus(revisions.length ?
+            "Driveに " + revisions.length + " 版残っています。書き出したい版を選んでください。" :
+            "Driveに旧バージョンが残っていませんでした。");
+        }).catch(function (err) {
+          driveStatus("旧バージョンを確認できませんでした：" + driveErrorText(err));
+        }).then(function () { btn.disabled = false; });
       }
 
       /* ============================================================
@@ -3543,6 +3681,7 @@
         toast(v ? "クライアントIDを保存しました。" : "クライアントIDを消去しました。");
       });
       $("btn-drive-sync").addEventListener("click", driveSync);
+      $("btn-drive-revisions").addEventListener("click", driveShowRevisions);
       $("btn-pwned-all").addEventListener("click", checkAllPwned);
       $("btn-unlocklog-clear").addEventListener("click", function () {
         openConfirm({
