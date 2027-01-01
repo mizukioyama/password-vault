@@ -702,11 +702,16 @@
           </div>
           <div class="conflict-box hidden" id="conflict-box">
             <h3>同期の競合が残っています</h3>
-            <p id="conflict-text">この端末の版と Drive の版が別々に編集されています。どちらも消していません。Drive の版は「競合コピー」としてこの端末に保管中です。自動でまとめられなかったため、使う方を選んでください。</p>
+            <p id="conflict-text">この端末の版と Drive の版が別々に編集されています。どちらも消していません。Drive の版は「競合コピー」としてこの端末に保管中です。</p>
             <div class="conflict-actions">
-              <button type="button" class="btn btn-primary" id="btn-conflict-use-local">この端末の版を使う</button>
-              <button type="button" class="btn" id="btn-conflict-use-remote">Driveの版を使う</button>
+              <button type="button" class="btn btn-primary" id="btn-conflict-merge">両方を消さずに統合する</button>
               <button type="button" class="btn" id="btn-conflict-export">競合コピーを書き出す</button>
+            </div>
+            <p class="hint" style="margin-top:10px;">「両方を消さずに統合する」が通常の選び方です。どちらかだけにある項目も残し、同じ項目でどちらが新しいか判断できない違いは「（旧版）」付きで両方残します。統合できたら Drive にも反映し、一致と表示します。Drive の版を今の鍵で開けない場合は何も上書きせず、その当時のバックアップファイルや当時のマスターパスワードが必要なことを表示します。</p>
+            <p class="hint" style="margin-top:10px;">下の2つは、片方を捨てる選び方です。通常は使わないでください。</p>
+            <div class="conflict-actions">
+              <button type="button" class="btn" id="btn-conflict-use-local">この端末の版だけを使う（Drive側を上書き）</button>
+              <button type="button" class="btn" id="btn-conflict-use-remote">Driveの版だけを使う（この端末を置き換え）</button>
             </div>
           </div>
           <p style="margin-top:14px;">手動の代替手段：暗号化バックアップを書き出し、そのファイルを Google Drive の画面から手動でアップロード／ダウンロードしても端末間を移行できます。同期が使えない場合の予備として使えます。</p>
@@ -2748,8 +2753,8 @@
           $("conflict-text").textContent =
             "この端末の版（版 " + (vaultBlob ? (vaultBlob.revision || 0) : "?") + "）と Drive の版（版 " +
             (c.blob.revision || "?") + " ・ " + (fmtDate(c.blob.updatedAt) || "日付不明") +
-            "）を自動でまとめられませんでした。どちらも消していません。Drive の版は「競合コピー」としてこの端末に保管中です（" +
-            (fmtDate(c.savedAt) || "") + " 保存）。使う方を選んでください。";
+            "）が別々に残っています。どちらも消していません。Drive の版は「競合コピー」としてこの端末に保管中です（" +
+            (fmtDate(c.savedAt) || "") + " 保存）。「両方を消さずに統合する」を押すと、消さずに1つにまとめて表示できます。";
         }
       }
       function driveStatus(msg) { $("drive-status").textContent = msg || ""; }
@@ -2872,6 +2877,16 @@
               });
             }
             return driveDownload(token, file.id).then(function (remote) {
+              /* 解錠中は、手動同期でも競合に回さず消さずに統合する。
+                 以前はこの手動経路だけが統合せず競合表示になっていた。 */
+              if (vaultKey && entries) {
+                if (blobFingerprint(remote) === blobFingerprint(vaultBlob)) {
+                  setSyncedMeta(vaultBlob); clearConflict();
+                  driveStatus("すでにDriveと一致しています（登録 " + entries.length + " 件・版 " + (vaultBlob.revision || 0) + "）。");
+                  return;
+                }
+                return mergeRemoteBlob(remote, token, file.id);
+              }
               var synced = getSyncedMeta();
               var localRev = vaultBlob.revision || 0;
               var remoteRev = remote.revision || 0;
@@ -2922,6 +2937,71 @@
         }).catch(function (err) {
           driveStatus("同期できませんでした：" + driveErrorText(err));
         }).then(function () { btn.disabled = false; });
+      }
+      /* 競合・Drive版を消さずに統合する。今の鍵で復号できる場合だけ
+         mergeEntries の和集合にまとめ、端末へ保存してDriveへ反映し、
+         競合を解消して一致にする。復号できない場合は何も上書きせず、
+         競合コピーを残して理由を表示する。 */
+      function mergeRemoteBlob(remote, token, fileId) {
+        if (!vaultKey || !entries) {
+          setConflict(remote);
+          driveStatus("統合するには先に保管庫を解錠してください。どちらも消していません。");
+          return Promise.resolve(false);
+        }
+        return decryptPayload(vaultKey, remote).then(function (remoteEntries) {
+          if (typeof snapshotVault === "function") snapshotVault("before-conflict-merge");
+          var before = entries.length;
+          var merged = mergeEntries(entries, remoteEntries);
+          entries = merged.entries;
+          if (typeof autoSyncSuppress !== "undefined") autoSyncSuppress++;
+          return sealVault().then(function () {
+            if (typeof autoSyncSuppress !== "undefined") autoSyncSuppress--;
+            renderList(); refreshStatus();
+            var upload = fileId ? driveUploadUpdate(token, fileId, vaultBlob) : driveUploadNew(token, vaultBlob);
+            return upload.then(function (created) {
+              setSyncedMeta(vaultBlob);
+              clearConflict();
+              if (typeof snapshotVault === "function") snapshotVault("after-conflict-merge");
+              if (typeof setSyncState === "function") setSyncState({ pending: false, pendingReason: "" });
+              driveStatus("両方を消さずに統合しました（登録 " + entries.length + " 件・版 " + (vaultBlob.revision || 0) + "）。Driveと一致しています。どちらかだけにあった項目も残しています。");
+              toast("消さずに統合しました（登録 " + entries.length + " 件）。");
+              var fid = fileId || (created && created.id);
+              return (fid && typeof pinLatestRevision === "function") ? pinLatestRevision(token, fid).then(function () { return true; }) : true;
+            });
+          }, function (e) {
+            if (typeof autoSyncSuppress !== "undefined") autoSyncSuppress--;
+            throw e;
+          });
+        }, function () {
+          setConflict(remote);
+          if (typeof setSyncState === "function") setSyncState({ pending: true, pendingReason: "Driveの版を今の鍵で開けないため統合待ち" });
+          driveStatus("Driveの版を今の鍵で開けなかったため、統合できませんでした。何も上書きしておらず、どちらも消していません。この版を開くには、その当時のバックアップファイル、または当時のマスターパスワードで開ける状態が必要です。競合コピーは書き出して保管できます。");
+          refreshAutoSyncUI();
+          return false;
+        });
+      }
+      function conflictMerge() {
+        var c = getConflict();
+        if (!c) return;
+        if (!vaultKey || !entries) { driveStatus("統合するには先に保管庫を解錠してください。どちらも消していません。"); return; }
+        var btn = $("btn-conflict-merge");
+        btn.disabled = true;
+        driveStatus("両方を消さずに統合しています…");
+        getAccessToken().then(function (token) {
+          return driveFindFile(token).then(function (file) {
+            if (!file) return mergeRemoteBlob(c.blob, token, null);
+            return driveDownload(token, file.id).then(function (remote) {
+              if (blobFingerprint(remote) === blobFingerprint(vaultBlob)) {
+                setSyncedMeta(vaultBlob); clearConflict();
+                driveStatus("すでにDriveと一致しています（登録 " + entries.length + " 件・版 " + (vaultBlob.revision || 0) + "）。");
+                return true;
+              }
+              return mergeRemoteBlob(remote, token, file.id);
+            });
+          });
+        }).catch(function (err) {
+          driveStatus("統合できませんでした：" + driveErrorText(err) + " どちらも消していません。");
+        }).then(function () { btn.disabled = false; refreshAutoSyncUI(); });
       }
       function conflictUseLocal() {
         if (!getConflict()) return;
@@ -3034,7 +3114,7 @@
         if (c) {
           var synced = getSyncedMeta();
           if (!vaultBlob) c.textContent = "";
-          else if (getConflict()) c.textContent = "端末の状態：Driveの版と自動でまとめられず、手動確認待ちです（登録 " + (entries ? entries.length : "?") + " 件・版 " + (vaultBlob.revision || 0) + "）。どちらも消していません。";
+          else if (getConflict()) c.textContent = "端末の状態：Driveの版とまだ統合できていません。下の「両方を消さずに統合する」で消さずにまとめられます（登録 " + (entries ? entries.length : "?") + " 件・版 " + (vaultBlob.revision || 0) + "）。どちらも消していません。";
           else if (synced && synced.fingerprint === blobFingerprint(vaultBlob)) c.textContent = "端末の状態：Driveと一致しています（登録 " + (entries ? entries.length : "?") + " 件・版 " + (vaultBlob.revision || 0) + "）。他の端末も解錠時に同じ内容へそろいます。";
           else c.textContent = "端末の状態：Driveとの一致は未確認です（登録 " + (entries ? entries.length : "?") + " 件・版 " + (vaultBlob.revision || 0) + "）。自動同期で和集合にまとめます。";
         }
@@ -3093,6 +3173,7 @@
             return driveDownload(token, file.id).then(function (remote) {
               if (blobFingerprint(remote) === blobFingerprint(vaultBlob)) {
                 setSyncedMeta(vaultBlob);
+                clearConflict();
                 driveStatus("自動同期：すでにDriveと一致しています（版 " + (vaultBlob.revision || 0) + "）。");
                 return;
               }
@@ -3108,6 +3189,7 @@
                   renderList(); refreshStatus();
                   return driveUploadUpdate(token, file.id, vaultBlob).then(function () {
                     setSyncedMeta(vaultBlob);
+                    clearConflict();
                     snapshotVault("after-auto-sync");
                     driveStatus("自動同期：端末とDriveをまとめました（登録 " + entries.length + " 件・版 " + (vaultBlob.revision || 0) + "）。どちらかだけにあった項目も残しています。");
                     if (changedLocal) toast("自動同期でDriveの内容とまとめました（登録 " + entries.length + " 件）。");
@@ -3118,7 +3200,7 @@
                 /* 別の鍵で暗号化された版：上書きせず両方残す */
                 setConflict(remote);
                 setSyncState({ pending: true, pendingReason: "Driveの版を今の鍵で開けないため手動確認待ち" });
-                driveStatus("自動同期：Driveの版を今の鍵で開けなかったため、上書きせず競合コピーとして残しました。下の欄で使う方を選んでください。");
+                driveStatus("自動同期：Driveの版を今の鍵で開けなかったため、上書きせず競合コピーとして残しました。何も消していません。下の「両方を消さずに統合する」で再試行でき、開けない場合はその当時のバックアップファイルや当時のマスターパスワードが必要です。");
               });
             });
           });
@@ -3144,7 +3226,7 @@
       }
       window.addEventListener("online", function () { scheduleAutoSync("online"); });
       /* テスト用フック（ダミー検証のみ。秘密情報は返さない） */
-      window.__mvaultAutoSync = { autoSync: autoSync, scheduleAutoSync: scheduleAutoSync, getSnapshots: function () { return getSnapshots().map(function (x) { return { revision: x.revision, reason: x.reason }; }); }, getSyncState: getSyncState, backupFilename: backupFilename, sanitizeDeviceName: sanitizeDeviceName, getDeviceName: getDeviceName };
+      window.__mvaultAutoSync = { autoSync: autoSync, conflictMerge: conflictMerge, driveSync: driveSync, scheduleAutoSync: scheduleAutoSync, getSnapshots: function () { return getSnapshots().map(function (x) { return { revision: x.revision, reason: x.reason }; }); }, getSyncState: getSyncState, backupFilename: backupFilename, sanitizeDeviceName: sanitizeDeviceName, getDeviceName: getDeviceName };
 
       /* ---------- Drive旧バージョンの書き出し（復旧用） ----------
          Drive のリビジョン一覧を表示し、選んだ版を暗号化バックアップとして
@@ -4264,6 +4346,7 @@
       $("btn-webauthn-unlock").addEventListener("click", function () { waUnlock(false); });
       $("btn-webauthn-register").addEventListener("click", waRegister);
       $("btn-webauthn-disable").addEventListener("click", waDisable);
+      $("btn-conflict-merge").addEventListener("click", conflictMerge);
       $("btn-conflict-use-local").addEventListener("click", conflictUseLocal);
       $("btn-conflict-use-remote").addEventListener("click", conflictUseRemote);
       $("btn-conflict-export").addEventListener("click", conflictExport);
