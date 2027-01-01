@@ -341,6 +341,42 @@
         * { transition: none !important; }
         .btn:active { transform: none; }
       }
+    
+      /* ===== UI redesign mock A+B+C ===== */
+      .main-tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--line); margin-bottom: 16px; }
+      .main-tab { flex: 0 1 auto; min-height: 46px; padding: 10px 22px; background: none; border: none;
+        border-bottom: 3px solid transparent; margin-bottom: -2px; font-size: 15px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
+      .main-tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+      .bottom-nav { display: none; }
+      details.collapse-bar { margin-top: 0; margin-bottom: 14px; }
+      details.collapse-bar > summary { cursor: pointer; font-size: 14.5px; font-weight: 700; min-height: 44px;
+        display: flex; align-items: center; justify-content: space-between; list-style: none; }
+      details.collapse-bar > summary::-webkit-details-marker { display: none; }
+      details.collapse-bar > summary::after { content: "▸"; color: var(--ink-2); font-size: 13px; }
+      details.collapse-bar[open] > summary::after { content: "▾"; }
+      details.collapse-bar > summary + * { margin-top: 10px; }
+      .tab-panel .backup-bar, .tab-panel .sync-bar { margin-top: 0; margin-bottom: 14px; }
+      details.entry-memo-wrap { margin-top: 8px; }
+      details.entry-memo-wrap > summary { cursor: pointer; font-size: 12.5px; color: var(--ink-2); min-height: 32px;
+        display: flex; align-items: center; list-style: none; }
+      details.entry-memo-wrap > summary::-webkit-details-marker { display: none; }
+      details.entry-memo-wrap > summary::before { content: "▸ "; }
+      details.entry-memo-wrap[open] > summary::before { content: "▾ "; }
+      @media (max-width: 640px) {
+        .main-tabs { display: none; }
+        .bottom-nav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+          background: var(--surface); border-top: 1px solid var(--line);
+          padding-bottom: env(safe-area-inset-bottom); }
+        .bottom-nav-btn { flex: 1; min-height: 58px; background: none; border: none; cursor: pointer;
+          display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+          font-size: 12px; font-weight: 600; color: var(--ink-2); }
+        .bottom-nav-btn .bn-icon { font-size: 19px; line-height: 1.1; }
+        .bottom-nav-btn[aria-selected="true"] { color: var(--accent); }
+        #screen-app { padding-bottom: 84px; }
+        .app-title { font-size: 19px; white-space: nowrap; }
+        .head-actions .btn { padding: 8px 10px; font-size: 13px; }
+        .toast { bottom: 76px; }
+      }
     </style>
   </head>
   <body>
@@ -451,45 +487,35 @@
           <span id="seccheck-banner-text">セキュリティ点検</span>
         </div>
 
+        <nav class="main-tabs" role="tablist" aria-label="メイン表示切り替え">
+          <button type="button" class="main-tab" role="tab" data-main-tab="items" aria-selected="true">項目</button>
+          <button type="button" class="main-tab" role="tab" data-main-tab="check" aria-selected="false">点検</button>
+          <button type="button" class="main-tab" role="tab" data-main-tab="settings" aria-selected="false">設定・同期</button>
+        </nav>
+        <div class="tab-panel" id="tab-items" role="tabpanel">
         <div class="toolbar">
           <div class="search-box">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
             <input class="input" id="search-input" type="search" placeholder="サービス名・ID・メモで検索" aria-label="検索" />
           </div>
-          <label class="autolock">自動ロック
-            <select id="autolock-select" aria-label="自動ロックまでの時間">
-              <option value="60">1分</option>
-              <option value="300">5分</option>
-              <option value="600" selected>10分</option>
-              <option value="900">15分</option>
-              <option value="1800">30分</option>
-              <option value="0">しない</option>
-            </select>
-          </label>
-          <label class="keep-check keep-check-inline" title="保持中は、この端末を触れる人がそのまま開けます。端末の保存データにアクセスできる攻撃者には開かれる可能性があります。共用端末では無効にしてください。"><input type="checkbox" id="keep-session-app" checked /> ログイン状態を保つ（自動で開く）</label>
           <button type="button" class="btn btn-primary" id="btn-add">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
             追加する
           </button>
         </div>
 
-        <div class="backup-bar" id="webauthn-bar" style="margin-top:0; margin-bottom:18px;">
-          <h2>指紋認証での解錠</h2>
-          <p id="webauthn-status">確認しています…</p>
-          <p style="margin-bottom:6px;"><strong>登録の手順</strong></p>
-          <ol class="sync-steps">
-            <li>下の「指紋認証を登録する」ボタンを押す</li>
-            <li>端末の案内に従って、指紋を当てる（顔認証や Windows Hello でもかまいません）</li>
-            <li>次回からは、ロック画面の「指紋認証で解除する」ボタンで開けます</li>
-          </ol>
-          <p>指紋認証はこの端末専用です。PCとスマホの両方で使う場合は、それぞれの端末で登録してください。他の端末には同期されません。マスターパスワードでの解錠はいつでも使えます。</p>
-          <p id="webauthn-mode-note"></p>
-          <div class="backup-actions">
-            <button type="button" class="btn btn-primary" id="btn-webauthn-register">指紋認証を登録する</button>
-            <button type="button" class="btn btn-danger hidden" id="btn-webauthn-disable">指紋解錠を無効化する</button>
-          </div>
+        <div class="chips" id="chips" role="group" aria-label="カテゴリで絞り込み"></div>
+
+        <p class="count-line" id="count-line"></p>
+        <div id="entry-list"></div>
+        <div class="empty hidden" id="empty-state">
+          <p id="empty-text">まだ何も登録されていません。<br />最初のID・パスワードを追加しましょう。</p>
+          <p style="font-size:13px; margin:0 0 14px;">最初は本物のパスワードではなく、ダミーの情報で操作を試してください。慣れてから本物を移してください。</p>
+          <button type="button" class="btn btn-primary" id="btn-add-empty">追加する</button>
         </div>
 
+        </div>
+        <div class="tab-panel hidden" id="tab-check" role="tabpanel">
         <div class="backup-bar" id="pwned-bar" style="margin-bottom:18px;">
           <h2>漏洩チェック</h2>
           <p>登録したパスワードが、過去の情報漏洩で流出したリストに載っていないかを調べます（提供：Have I Been Pwned）。チェックはボタンを押したときだけ実行し、自動では行いません。</p>
@@ -593,16 +619,8 @@
         </div>
         </div>
 
-        <div class="chips" id="chips" role="group" aria-label="カテゴリで絞り込み"></div>
-
-        <p class="count-line" id="count-line"></p>
-        <div id="entry-list"></div>
-        <div class="empty hidden" id="empty-state">
-          <p id="empty-text">まだ何も登録されていません。<br />最初のID・パスワードを追加しましょう。</p>
-          <p style="font-size:13px; margin:0 0 14px;">最初は本物のパスワードではなく、ダミーの情報で操作を試してください。慣れてから本物を移してください。</p>
-          <button type="button" class="btn btn-primary" id="btn-add-empty">追加する</button>
         </div>
-
+        <div class="tab-panel hidden" id="tab-settings" role="tabpanel">
         <div class="backup-bar">
           <h2>暗号化バックアップ</h2>
           <p>保管庫は暗号化した状態でこの端末に保存され、ページを閉じても残ります。ただし、ブラウザの保存データが消える事故に備えて、暗号化バックアップファイルも書き出して安全な場所に保管してください。ファイル自体もマスターパスワードで暗号化されているため、そのままでは中身を読めません。</p>
@@ -624,8 +642,8 @@
               マスターパスワードを忘れた場合の再設定（解錠中のみ）
             </button>
           </div>
-          <p style="margin-top:10px;">「解錠中のまま旧バックアップを復元」は、通常の読み込みとは別の復旧用です。今開いている保管庫の鍵で旧バックアップを開けた場合だけ、その中身を今の保管庫へ戻します。マスターパスワードの入力は不要で、ロックもされません。開けなかった場合は何も変更しません。復元後は自動で同期しません。内容を確認してから、手動で同期してください。</p>
-          <p style="margin-top:10px;">「マスターパスワードを忘れた場合の再設定（解錠中のみ）」は、今のパスワードを入力せずに新しいマスターパスワードを設定する復旧用です。解錠中のこの端末を操作できる人は誰でも変更できるため、ご本人が今すぐ行う場合だけ使ってください。登録内容は変わりません。再設定後は自動で同期しません。新しいバックアップを書き出してから、手動で同期してください。</p>
+          <details class="entry-memo-wrap"><summary>復旧機能の説明</summary><p style="margin-top:10px;">「解錠中のまま旧バックアップを復元」は、通常の読み込みとは別の復旧用です。今開いている保管庫の鍵で旧バックアップを開けた場合だけ、その中身を今の保管庫へ戻します。マスターパスワードの入力は不要で、ロックもされません。開けなかった場合は何も変更しません。復元後は自動で同期しません。内容を確認してから、手動で同期してください。</p>
+          <p style="margin-top:10px;">「マスターパスワードを忘れた場合の再設定（解錠中のみ）」は、今のパスワードを入力せずに新しいマスターパスワードを設定する復旧用です。解錠中のこの端末を操作できる人は誰でも変更できるため、ご本人が今すぐ行う場合だけ使ってください。登録内容は変わりません。再設定後は自動で同期しません。新しいバックアップを書き出してから、手動で同期してください。</p></details>
         </div>
 
         <div class="sync-bar">
@@ -671,6 +689,44 @@
           </div>
           <p style="margin-top:14px;">手動の代替手段：暗号化バックアップを書き出し、そのファイルを Google Drive の画面から手動でアップロード／ダウンロードしても端末間を移行できます。同期が使えない場合の予備として使えます。</p>
         </div>
+        <div class="backup-bar" id="webauthn-bar" style="margin-top:0; margin-bottom:18px;">
+          <h2>指紋認証での解錠</h2>
+          <p id="webauthn-status">確認しています…</p>
+          <p style="margin-bottom:6px;"><strong>登録の手順</strong></p>
+          <ol class="sync-steps">
+            <li>下の「指紋認証を登録する」ボタンを押す</li>
+            <li>端末の案内に従って、指紋を当てる（顔認証や Windows Hello でもかまいません）</li>
+            <li>次回からは、ロック画面の「指紋認証で解除する」ボタンで開けます</li>
+          </ol>
+          <p>指紋認証はこの端末専用です。PCとスマホの両方で使う場合は、それぞれの端末で登録してください。他の端末には同期されません。マスターパスワードでの解錠はいつでも使えます。</p>
+          <p id="webauthn-mode-note"></p>
+          <div class="backup-actions">
+            <button type="button" class="btn btn-primary" id="btn-webauthn-register">指紋認証を登録する</button>
+            <button type="button" class="btn btn-danger hidden" id="btn-webauthn-disable">指紋解錠を無効化する</button>
+          </div>
+        </div>
+
+        <div class="backup-bar" id="lock-settings-bar">
+          <h2>自動ロック・ログイン保持</h2>
+          <p>自動ロックまでの時間と、ログイン状態を保つかどうかです。保持中は、この端末を触れる人がそのまま開けます。共用端末では無効にしてください。</p>
+          <label class="autolock">自動ロック
+            <select id="autolock-select" aria-label="自動ロックまでの時間">
+              <option value="60">1分</option>
+              <option value="300">5分</option>
+              <option value="600" selected>10分</option>
+              <option value="900">15分</option>
+              <option value="1800">30分</option>
+              <option value="0">しない</option>
+            </select>
+          </label>
+          <label class="keep-check keep-check-inline" title="保持中は、この端末を触れる人がそのまま開けます。端末の保存データにアクセスできる攻撃者には開かれる可能性があります。共用端末では無効にしてください。"><input type="checkbox" id="keep-session-app" checked /> ログイン状態を保つ（自動で開く）</label>
+        </div>
+        </div>
+        <nav class="bottom-nav" aria-label="メイン表示切り替え">
+          <button type="button" class="bottom-nav-btn" data-main-tab="items" aria-selected="true"><span class="bn-icon" aria-hidden="true">▦</span>項目</button>
+          <button type="button" class="bottom-nav-btn" data-main-tab="check" aria-selected="false"><span class="bn-icon" aria-hidden="true">✓</span>点検</button>
+          <button type="button" class="bottom-nav-btn" data-main-tab="settings" aria-selected="false"><span class="bn-icon" aria-hidden="true">⚙</span>設定・同期</button>
+        </nav>
       </section>
     </div>
 
@@ -1785,7 +1841,7 @@
                   '<button type="button" class="icon-btn" data-act="copy-pass" aria-label="パスワードをコピー">' + iconSvg("copy") + "</button>" +
                 "</span></div>" +
             "</div>" +
-            (e.memo ? '<p class="entry-memo">' + esc(e.memo) + "</p>" : "") +
+            (e.memo ? '<details class="entry-memo-wrap"><summary>メモを表示</summary><p class="entry-memo">' + esc(e.memo) + "</p></details>" : "") +
             '<p class="entry-dates">作成 ' + esc(fmtDate(e.createdAt) || "—") + " ・ 更新 " + esc(fmtDate(e.updatedAt) || fmtDate(e.createdAt) || "—") + "</p>" +
             pwnedLineHtml(e) +
             '<div class="entry-foot">' +
@@ -3694,9 +3750,7 @@
         try { localStorage.setItem(LS_CHECK_TAB, "1"); } catch (e) { /* noop */ }
         scRenderAll();
       });
-      $("seccheck-banner").addEventListener("click", function () {
-        $("seccheck-bar").scrollIntoView({ block: "start" });
-      });
+      $("seccheck-banner").addEventListener("click", function () { showMainTab("check"); });
       $("sc-btn-summary").addEventListener("click", function () {
         if (scState !== "ready") { toast("点検データが開けていません。"); return; }
         var text = scSummaryText();
@@ -4059,6 +4113,40 @@
       } else {
         showScreen("screen-setup");
       }
+
+      /* ===== UI redesign mock A+B+C: tabs + collapsibles (display only) ===== */
+      function showMainTab(name) {
+        ["items", "check", "settings"].forEach(function (n) {
+          var panel = $("tab-" + n);
+          if (panel) panel.classList.toggle("hidden", n !== name);
+        });
+        document.querySelectorAll("[data-main-tab]").forEach(function (b) {
+          b.setAttribute("aria-selected", b.getAttribute("data-main-tab") === name ? "true" : "false");
+        });
+        window.scrollTo(0, 0);
+      }
+      document.querySelectorAll("[data-main-tab]").forEach(function (b) {
+        b.addEventListener("click", function () { showMainTab(b.getAttribute("data-main-tab")); });
+      });
+      (function wrapCollapsibles() {
+        // Settings/check sections become closed-by-default collapsibles,
+        // except the encrypted-backup bar so バックアップを読み込む is visible immediately.
+        document.querySelectorAll("#tab-settings .backup-bar, #tab-settings .sync-bar, #tab-check .backup-bar").forEach(function (bar) {
+          var h2 = bar.querySelector(":scope > h2");
+          if (!h2) return;
+          if (h2.textContent.trim() === "暗号化バックアップ") return;
+          var details = document.createElement("details");
+          details.className = bar.className + " collapse-bar";
+          if (bar.id) details.id = bar.id;
+          var summary = document.createElement("summary");
+          summary.textContent = h2.textContent.trim();
+          details.appendChild(summary);
+          Array.prototype.slice.call(bar.childNodes).forEach(function (node) {
+            if (node !== h2) details.appendChild(node);
+          });
+          bar.replaceWith(details);
+        });
+      })();
     </script>
     <script>
       if ("serviceWorker" in navigator) {
