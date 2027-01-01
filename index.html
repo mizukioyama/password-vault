@@ -487,6 +487,7 @@
           <span id="seccheck-banner-text">セキュリティ点検</span>
         </div>
 
+        <p class="sync-status" id="autosync-banner" role="status" style="margin:0 0 12px;"></p>
         <nav class="main-tabs" role="tablist" aria-label="メイン表示切り替え">
           <button type="button" class="main-tab" role="tab" data-main-tab="items" aria-selected="true">項目</button>
           <button type="button" class="main-tab" role="tab" data-main-tab="check" aria-selected="false">点検</button>
@@ -624,6 +625,13 @@
         <div class="backup-bar">
           <h2>暗号化バックアップ</h2>
           <p>保管庫は暗号化した状態でこの端末に保存され、ページを閉じても残ります。ただし、ブラウザの保存データが消える事故に備えて、暗号化バックアップファイルも書き出して安全な場所に保管してください。ファイル自体もマスターパスワードで暗号化されているため、そのままでは中身を読めません。</p>
+          <p class="sync-status" id="backup-reminder" role="status"></p>
+          <p class="sync-status" id="snapshot-status" role="status"></p>
+          <div class="field" style="margin-top:12px;">
+            <label for="device-name">バックアップ名の端末名</label>
+            <input class="input mono" id="device-name" type="text" maxlength="24" placeholder="例：smartphone / pc" autocomplete="off" spellcheck="false" />
+            <div class="hint">書き出すファイル名は日時と端末名で自動で変わります（例：<span class="mono" id="backup-name-preview"></span>）。端末名は英数字・ハイフン・アンダースコアだけを使い、この端末に保存されます。空欄のときはスマホ／PCを自動で判定します。ブラウザの仕様上、書き出しは毎回新しいファイルになり、Driveや保存済みファイルの名前変更・上書きはできません。古いバックアップは最新を残して手動で削除してください。Drive同期の旧バージョンは版として残り、「Driveの旧バージョンを書き出す」から取り出せます。</div>
+          </div>
           <div class="backup-actions">
             <button type="button" class="btn" id="btn-export">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg>
@@ -638,6 +646,9 @@
               解錠中のまま旧バックアップを復元
             </button>
             <input type="file" id="file-restore-old" accept=".json,.vault" class="hidden" />
+            <button type="button" class="btn" id="btn-export-snapshot">
+              端末内の自動バックアップ（最新）を書き出す
+            </button>
             <button type="button" class="btn" id="btn-reset-master">
               マスターパスワードを忘れた場合の再設定（解錠中のみ）
             </button>
@@ -673,6 +684,12 @@
               <button type="button" class="btn" id="btn-drive-revisions">Driveの旧バージョンを書き出す</button>
             </div>
             <p class="sync-status" id="drive-status" role="status"></p>
+            <div class="field" style="margin-top:12px;">
+              <label><input type="checkbox" id="autosync-toggle" checked /> 自動同期（解錠時と編集後にDriveと合わせる）</label>
+              <div class="hint">解錠時にDriveの最新版を確認し、端末とDriveのどちらかだけにある項目も消さずにまとめてからDriveへ反映します。編集後は少し待ってから自動で反映します。送るのは暗号化ファイルのみで、平文やマスターパスワードは送信しません。Google認証が必要なときは自動では開かず、下に表示します。その場合は「Driveと同期する」を押してください。</div>
+              <p class="sync-status" id="autosync-status" role="status"></p>
+              <p class="sync-status" id="sync-consistency" role="status"></p>
+            </div>
             <div id="drive-revisions" class="hidden">
               <p style="margin-top:12px;">Driveに残っている旧バージョンの一覧です（新しい順）。「書き出す」を押すと、その版を暗号化バックアップファイルとして保存します。現在の保管庫やDriveの最新版は上書きしません。旧バージョンは通常、更新から約30日で自動削除されます。先に現在のバックアップも書き出しておいてください。</p>
               <div class="revision-list" id="drive-revision-list"></div>
@@ -680,7 +697,7 @@
           </div>
           <div class="conflict-box hidden" id="conflict-box">
             <h3>同期の競合が残っています</h3>
-            <p id="conflict-text">この端末の版と Drive の版が別々に編集されています。どちらも消していません。Drive の版は「競合コピー」としてこの端末に保管中です。使う方を選んでください（自動で混ぜることはしません）。</p>
+            <p id="conflict-text">この端末の版と Drive の版が別々に編集されています。どちらも消していません。Drive の版は「競合コピー」としてこの端末に保管中です。自動でまとめられなかったため、使う方を選んでください。</p>
             <div class="conflict-actions">
               <button type="button" class="btn btn-primary" id="btn-conflict-use-local">この端末の版を使う</button>
               <button type="button" class="btn" id="btn-conflict-use-remote">Driveの版を使う</button>
@@ -903,6 +920,10 @@
       var LS_CLIENT_ID = "mvault.drive.clientId"; // Drive用クライアントID（秘密情報ではない）
       var LS_SYNCED = "mvault.drive.synced";      // 最後に同期が一致した版 { revision, updatedAt }
       var LS_CONFLICT = "mvault.drive.conflict";  // 競合コピー（Drive側の暗号化blob）
+      var LS_AUTOSYNC = "mvault.drive.autosync.v1"; // 自動同期ON/OFF（端末ごと、既定ON）
+      var LS_DEVICE_NAME = "mvault.deviceName.v1"; // バックアップ名に入れる端末名（端末ごと、秘密情報なし）
+      var LS_SYNC_STATE = "mvault.drive.syncState.v1"; // 最終同期・保留・最終書き出し（秘密情報なし）
+      var LS_SNAPSHOTS = "mvault.snapshots.v1"; // 端末内の暗号化スナップショット（最大10件）
       var LS_WEBAUTHN = "mvault.webauthn.v1";     // 指紋解錠の登録情報（この端末専用。保管庫本体・Drive・バックアップには含めない）
       var LS_KEEP = "mvault.keepSession.v2";      // 「ログイン状態を保つ」設定（端末ごと）。v2キーで既定ON化し、v3時代のOFF保存を引き継がない
       var SS_SESSION = "mvault.session.v1";       // 保持ONのとき置く解錠鍵（sessionStorage。タブ／ブラウザを閉じると消える）
@@ -1053,6 +1074,8 @@
           vaultBlob.iv = enc.iv;
           vaultBlob.data = enc.data;
           persistVault();
+          if (typeof snapshotVault === "function") snapshotVault("edit");
+          if (typeof scheduleAutoSync === "function") scheduleAutoSync("edit");
         });
       }
       function decryptPayload(key, blob) {
@@ -1872,6 +1895,8 @@
         renderChips();
         renderList();
         refreshDrivePanel();
+        if (typeof refreshAutoSyncUI === "function") refreshAutoSyncUI();
+        if (typeof scheduleAutoSync === "function") scheduleAutoSync("unlock");
         scOnEnter();
         armAutoLock();
       }
@@ -1989,20 +2014,55 @@
       }
 
       /* ---------- バックアップ書き出し / 読み込み ---------- */
+      function guessDeviceName() {
+        if (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "")) return "smartphone";
+        try {
+          if (navigator.userAgentData && navigator.userAgentData.mobile) return "smartphone";
+        } catch (e) { /* noop */ }
+        return "pc";
+      }
+      function sanitizeDeviceName(v) {
+        var t = String(v == null ? "" : v).trim().replace(/[^A-Za-z0-9_-]+/g, "-")
+          .replace(/-{2,}/g, "-").replace(/^[-_]+|[-_]+$/g, "").slice(0, 24)
+          .replace(/^[-_]+|[-_]+$/g, "");
+        return t || guessDeviceName();
+      }
+      function getDeviceName() {
+        var v = "";
+        try { v = localStorage.getItem(LS_DEVICE_NAME) || ""; } catch (e) { /* noop */ }
+        return sanitizeDeviceName(v);
+      }
+      function backupFilename(date) {
+        var d = date instanceof Date ? date : new Date(date);
+        if (isNaN(d.getTime())) d = new Date();
+        var stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0") +
+          "-" + String(d.getHours()).padStart(2, "0") + String(d.getMinutes()).padStart(2, "0");
+        return "password-vault-" + stamp + "-" + getDeviceName() + ".vault.json";
+      }
+      function refreshBackupNameUI() {
+        var input = $("device-name"), preview = $("backup-name-preview");
+        if (!input || !preview) return;
+        if (document.activeElement !== input) {
+          var saved = "";
+          try { saved = localStorage.getItem(LS_DEVICE_NAME) || ""; } catch (e) { /* noop */ }
+          input.value = saved;
+          input.placeholder = "例：" + guessDeviceName() + "（空欄なら自動判定）";
+        }
+        preview.textContent = backupFilename(new Date());
+      }
       function exportVault() {
         var blob = Object.assign({}, vaultBlob);
         var text = JSON.stringify(blob, null, 2);
         var file = new Blob([text], { type: "application/json" });
         var url = URL.createObjectURL(file);
         var a = document.createElement("a");
-        var d = new Date();
-        var stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
         a.href = url;
-        a.download = "password-vault-" + stamp + ".vault.json";
+        a.download = backupFilename(new Date());
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
         setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+        if (typeof markBackupExported === "function") markBackupExported();
         toast("暗号化バックアップを書き出しました。");
       }
       function handleImportFile(file) {
@@ -2147,6 +2207,7 @@
         return { entries: result, counts: counts };
       }
       function handleRestoreOldFile(file) {
+        autoSyncSuppress++; setTimeout(function(){ autoSyncSuppress = Math.max(0, autoSyncSuppress-1); }, 120000);
         if (!file) return;
         if (!vaultKey || !vaultBlob || !entries) {
           toast("先に保管庫を解錠してください。");
@@ -2223,6 +2284,7 @@
 
       /* ---------- マスターパスワード変更 ---------- */
       function askChangeMaster() {
+        autoSyncSuppress++; setTimeout(function(){ autoSyncSuppress = Math.max(0, autoSyncSuppress-1); }, 120000);
         openConfirm({
           title: "マスターパスワードを変更",
           text: "新しいマスターパスワードを設定します。すでに書き出した古いバックアップファイルは、古いパスワードで開ける状態のまま残ります。変更後は新しいバックアップを書き出してください。",
@@ -2278,6 +2340,7 @@
          無効になり、再登録が必要（実行前に警告する）。
          通信は一切行わない。自動同期もしない。 */
       function askResetMaster() {
+        autoSyncSuppress++; setTimeout(function(){ autoSyncSuppress = Math.max(0, autoSyncSuppress-1); }, 120000);
         if (!vaultKey || !vaultBlob || !entries) {
           toast("保管庫を開いてから使ってください。");
           return;
@@ -2647,6 +2710,7 @@
       }
       function setSyncedMeta(blob) {
         try { localStorage.setItem(LS_SYNCED, JSON.stringify({ revision: blob.revision || 0, updatedAt: blob.updatedAt || "", fingerprint: blobFingerprint(blob) })); } catch (e) { /* noop */ }
+        if (typeof setSyncState === "function") setSyncState({ lastSyncAt: new Date().toISOString(), pending: false, lastRevision: blob.revision || 0 });
       }
       function getConflict() {
         try {
@@ -2668,6 +2732,7 @@
         $("drive-actions").classList.toggle("hidden", !has);
         if (has) $("drive-client-id").value = getClientId();
         refreshConflictUI();
+        if (typeof refreshAutoSyncUI === "function") refreshAutoSyncUI();
       }
       function refreshConflictUI() {
         var c = getConflict();
@@ -2676,8 +2741,8 @@
           $("conflict-text").textContent =
             "この端末の版（版 " + (vaultBlob ? (vaultBlob.revision || 0) : "?") + "）と Drive の版（版 " +
             (c.blob.revision || "?") + " ・ " + (fmtDate(c.blob.updatedAt) || "日付不明") +
-            "）が別々に編集されています。どちらも消していません。Drive の版は「競合コピー」としてこの端末に保管中です（" +
-            (fmtDate(c.savedAt) || "") + " 保存）。使う方を選んでください（自動で混ぜることはしません）。";
+            "）を自動でまとめられませんでした。どちらも消していません。Drive の版は「競合コピー」としてこの端末に保管中です（" +
+            (fmtDate(c.savedAt) || "") + " 保存）。使う方を選んでください。";
         }
       }
       function driveStatus(msg) { $("drive-status").textContent = msg || ""; }
@@ -2702,7 +2767,7 @@
         });
         return gisPromise;
       }
-      function getAccessToken() {
+      function getAccessToken(silent) {
         if (driveToken && driveToken.expiresAt > Date.now() + 30000) return Promise.resolve(driveToken.accessToken);
         return loadGIS().then(function () {
           return new Promise(function (resolve, reject) {
@@ -2725,7 +2790,7 @@
               }
             };
             tokenClient.error_callback = function () { reject(new Error("token-failed")); };
-            tokenClient.requestAccessToken({ prompt: driveToken ? "" : "consent" });
+            tokenClient.requestAccessToken({ prompt: (silent || driveToken) ? "" : "consent" });
           });
         });
       }
@@ -2907,6 +2972,172 @@
         downloadJSONFile(c.blob, "password-vault-conflict.vault.json");
         toast("競合コピーを書き出しました。このファイルは通常のバックアップとして読み込めます。");
       }
+
+
+      /* ---------- 自動同期・自動バックアップ ----------
+         方針: どちらか一方を消す自動処理はしない。Drive版を今の鍵で
+         復号できる場合だけ mergeEntries で和集合にまとめ、まとめた版を
+         Driveへ反映する。復号できない版（別の鍵・マスター変更後など）は
+         上書きせず競合コピーとして残し、手動選択に回す。
+         削除の伝播: 削除記録を持たないため、片方で消した項目が
+         もう片方の旧版から戻ることがある（消えるより安全側）。 */
+      var autoSyncTimer = null, autoSyncBusy = false, autoSyncSuppress = 0, autoSyncRetryMs = 30000;
+      function autoSyncEnabled() { try { return localStorage.getItem(LS_AUTOSYNC) !== "0"; } catch (e) { return true; } }
+      function getSyncState() { try { return JSON.parse(localStorage.getItem(LS_SYNC_STATE) || "{}") || {}; } catch (e) { return {}; } }
+      function setSyncState(patch) {
+        var st = Object.assign(getSyncState(), patch || {});
+        try { localStorage.setItem(LS_SYNC_STATE, JSON.stringify(st)); } catch (e) { /* noop */ }
+        refreshAutoSyncUI();
+        return st;
+      }
+      function fmtDateTime(iso) {
+        if (!iso) return "";
+        var d = new Date(iso); if (isNaN(d.getTime())) return "";
+        return d.getFullYear() + "/" + (d.getMonth()+1) + "/" + d.getDate() + " " +
+          String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0");
+      }
+      function getSnapshots() { try { var v = JSON.parse(localStorage.getItem(LS_SNAPSHOTS) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+      function snapshotVault(reason) {
+        if (!vaultBlob || !vaultBlob.data) return;
+        var fp = blobFingerprint(vaultBlob);
+        var list = getSnapshots();
+        if (list.length && list[0].fingerprint === fp) return;
+        list.unshift({ savedAt: new Date().toISOString(), reason: reason || "", revision: vaultBlob.revision || 0, fingerprint: fp, blob: JSON.parse(JSON.stringify(vaultBlob)) });
+        list = list.slice(0, 10);
+        try { localStorage.setItem(LS_SNAPSHOTS, JSON.stringify(list)); } catch (e) {
+          /* 容量不足なら古いものから落として再試行 */
+          while (list.length > 1) { list.pop(); try { localStorage.setItem(LS_SNAPSHOTS, JSON.stringify(list)); break; } catch (e2) { /* continue */ } }
+        }
+        refreshAutoSyncUI();
+      }
+      function markBackupExported() { setSyncState({ lastExportAt: new Date().toISOString() }); }
+      function refreshAutoSyncUI() {
+        if (typeof refreshBackupNameUI === "function") refreshBackupNameUI();
+        var t = $("autosync-toggle"); if (t) t.checked = autoSyncEnabled();
+        var st = getSyncState();
+        var el = $("autosync-status");
+        if (el) {
+          if (!getClientId()) el.textContent = "自動同期：クライアントID未設定のため待機中です。";
+          else if (!autoSyncEnabled()) el.textContent = "自動同期：オフです（手動の「Driveと同期する」は使えます）。";
+          else if (st.pending) el.textContent = "自動同期：未反映の変更があります。" + (st.pendingReason ? "（" + st.pendingReason + "）" : "") + "接続でき次第、自動で再試行します。";
+          else if (st.lastSyncAt) el.textContent = "自動同期：オン。最終同期 " + fmtDateTime(st.lastSyncAt) + "（版 " + (st.lastRevision || "?") + "）。";
+          else el.textContent = "自動同期：オン。解錠時と編集後にDriveと合わせます。";
+        }
+        var c = $("sync-consistency");
+        if (c) {
+          var synced = getSyncedMeta();
+          if (!vaultBlob) c.textContent = "";
+          else if (getConflict()) c.textContent = "端末の状態：Driveの版と自動でまとめられず、手動確認待ちです（登録 " + (entries ? entries.length : "?") + " 件・版 " + (vaultBlob.revision || 0) + "）。どちらも消していません。";
+          else if (synced && synced.fingerprint === blobFingerprint(vaultBlob)) c.textContent = "端末の状態：Driveと一致しています（登録 " + (entries ? entries.length : "?") + " 件・版 " + (vaultBlob.revision || 0) + "）。他の端末も解錠時に同じ内容へそろいます。";
+          else c.textContent = "端末の状態：Driveとの一致は未確認です（登録 " + (entries ? entries.length : "?") + " 件・版 " + (vaultBlob.revision || 0) + "）。自動同期で和集合にまとめます。";
+        }
+        var snap = $("snapshot-status");
+        if (snap) {
+          var list = getSnapshots();
+          snap.textContent = list.length ? "端末内の自動バックアップ：暗号化スナップショット " + list.length + " 件（最新 " + fmtDateTime(list[0].savedAt) + "・版 " + list[0].revision + "、最大10件を自動で入れ替え）。ブラウザの保存データが消えると一緒に消えるため、ファイル書き出しの代わりにはなりません。" : "端末内の自動バックアップ：まだありません。編集・同期のたびに暗号化スナップショットを最大10件残します。";
+        }
+        var ban = $("autosync-banner");
+        if (ban) ban.textContent = !getClientId() ? "" : (st.pending ? "自動同期：未反映の変更があります（" + (st.pendingReason || "") + "）。設定・同期タブで確認できます。" : (st.lastSyncAt ? "自動同期：Driveと一致・最終同期 " + fmtDateTime(st.lastSyncAt) : "自動同期：オン（解錠時と編集後にDriveと合わせます）"));
+        var rem = $("backup-reminder");
+        if (rem) {
+          var last = st.lastExportAt ? new Date(st.lastExportAt).getTime() : 0;
+          var stale = !last || (Date.now() - last > 30 * 24 * 3600 * 1000);
+          rem.textContent = stale ? "バックアップの案内：ファイル書き出しが" + (last ? "30日以上前（" + fmtDateTime(st.lastExportAt) + "）" : "まだ記録されていません") + "。自動ダウンロードはブラウザに止められるため自動では行いません。「バックアップを書き出す」を1回押して安全な場所へ保管してください。" : "バックアップの案内：最終書き出し " + fmtDateTime(st.lastExportAt) + "。大きな変更の後にも書き出し直してください。";
+        }
+      }
+      function scheduleAutoSync(reason) {
+        if (autoSyncSuppress > 0) return;
+        if (!autoSyncEnabled() || !getClientId() || !vaultKey || !vaultBlob) return;
+        setSyncState({ pending: true, pendingReason: reason === "unlock" ? "解錠時の確認待ち" : "編集の反映待ち" });
+        clearTimeout(autoSyncTimer);
+        autoSyncTimer = setTimeout(function () { autoSync(reason); }, (reason === "unlock" || reason === "online") ? 800 : 3000);
+      }
+      function pinLatestRevision(token, fileId) {
+        /* Drive旧版を自動バックアップとして保持する。保持は最大200版のため、
+           内容が変わって反映したときだけ呼ぶ。失敗しても同期自体は成功扱い。 */
+        return driveListRevisions(token, fileId).then(function (revs) {
+          if (!revs.length) return;
+          revs.sort(function (a, b) { return new Date(b.modifiedTime) - new Date(a.modifiedTime); });
+          var latest = revs[0];
+          if (latest.keepForever) return;
+          return driveFetch(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(fileId) + "/revisions/" + encodeURIComponent(latest.id), {
+            method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ keepForever: true })
+          });
+        }).catch(function () { /* 保持できなくても旧版は約30日残る */ });
+      }
+      function autoSync(reason) {
+        if (autoSyncBusy || !autoSyncEnabled() || !getClientId() || !vaultKey || !vaultBlob) return Promise.resolve(false);
+        if (!navigator.onLine) {
+          setSyncState({ pending: true, pendingReason: "オフライン" });
+          driveStatus("オフラインのため自動同期を保留しました。接続が戻ると自動で再試行します。");
+          return Promise.resolve(false);
+        }
+        autoSyncBusy = true;
+        driveStatus("自動同期しています…");
+        return getAccessToken(true).then(function (token) {
+          return driveFindFile(token).then(function (file) {
+            if (!file) {
+              return driveUploadNew(token, vaultBlob).then(function (created) {
+                setSyncedMeta(vaultBlob);
+                driveStatus("自動同期：Driveに暗号化ファイルを置きました（版 " + (vaultBlob.revision || 0) + "）。");
+                return created && created.id ? pinLatestRevision(token, created.id) : null;
+              });
+            }
+            return driveDownload(token, file.id).then(function (remote) {
+              if (blobFingerprint(remote) === blobFingerprint(vaultBlob)) {
+                setSyncedMeta(vaultBlob);
+                driveStatus("自動同期：すでにDriveと一致しています（版 " + (vaultBlob.revision || 0) + "）。");
+                return;
+              }
+              return decryptPayload(vaultKey, remote).then(function (remoteEntries) {
+                snapshotVault("before-auto-merge");
+                var before = entries.length;
+                var merged = mergeEntries(entries, remoteEntries);
+                var changedLocal = merged.entries.length !== before || merged.counts.updated > 0 || merged.counts.both > 0;
+                entries = merged.entries;
+                autoSyncSuppress++;
+                return sealVault().then(function () {
+                  autoSyncSuppress--;
+                  renderList(); refreshStatus();
+                  return driveUploadUpdate(token, file.id, vaultBlob).then(function () {
+                    setSyncedMeta(vaultBlob);
+                    snapshotVault("after-auto-sync");
+                    driveStatus("自動同期：端末とDriveをまとめました（登録 " + entries.length + " 件・版 " + (vaultBlob.revision || 0) + "）。どちらかだけにあった項目も残しています。");
+                    if (changedLocal) toast("自動同期でDriveの内容とまとめました（登録 " + entries.length + " 件）。");
+                    return pinLatestRevision(token, file.id);
+                  });
+                }, function (e) { autoSyncSuppress--; throw e; });
+              }, function () {
+                /* 別の鍵で暗号化された版：上書きせず両方残す */
+                setConflict(remote);
+                setSyncState({ pending: true, pendingReason: "Driveの版を今の鍵で開けないため手動確認待ち" });
+                driveStatus("自動同期：Driveの版を今の鍵で開けなかったため、上書きせず競合コピーとして残しました。下の欄で使う方を選んでください。");
+              });
+            });
+          });
+        }).then(function () {
+          autoSyncBusy = false; autoSyncRetryMs = 30000; refreshAutoSyncUI();
+          return true;
+        }).catch(function (err) {
+          autoSyncBusy = false;
+          var m = err && err.message ? err.message : "";
+          if (m === "token-failed" || m === "gis-load-failed") {
+            setSyncState({ pending: true, pendingReason: "Google認証待ち" });
+            driveStatus("自動同期：Google認証が必要です。「Driveと同期する」を1回押してください。認証後は自動で続きます。");
+          } else {
+            setSyncState({ pending: true, pendingReason: "通信エラー" });
+            driveStatus("自動同期できませんでした：" + driveErrorText(err) + " 自動で再試行します。");
+            clearTimeout(autoSyncTimer);
+            autoSyncTimer = setTimeout(function () { autoSync("retry"); }, autoSyncRetryMs);
+            autoSyncRetryMs = Math.min(autoSyncRetryMs * 2, 300000);
+          }
+          refreshAutoSyncUI();
+          return false;
+        });
+      }
+      window.addEventListener("online", function () { scheduleAutoSync("online"); });
+      /* テスト用フック（ダミー検証のみ。秘密情報は返さない） */
+      window.__mvaultAutoSync = { autoSync: autoSync, scheduleAutoSync: scheduleAutoSync, getSnapshots: function () { return getSnapshots().map(function (x) { return { revision: x.revision, reason: x.reason }; }); }, getSyncState: getSyncState, backupFilename: backupFilename, sanitizeDeviceName: sanitizeDeviceName, getDeviceName: getDeviceName };
 
       /* ---------- Drive旧バージョンの書き出し（復旧用） ----------
          Drive のリビジョン一覧を表示し、選んだ版を暗号化バックアップとして
@@ -3972,6 +4203,15 @@
         armAutoLock();
       });
       $("btn-export").addEventListener("click", exportVault);
+      $("device-name").addEventListener("input", function () {
+        var v = $("device-name").value.trim();
+        try {
+          if (v) localStorage.setItem(LS_DEVICE_NAME, sanitizeDeviceName(v));
+          else localStorage.removeItem(LS_DEVICE_NAME);
+        } catch (e) { /* noop */ }
+        $("backup-name-preview").textContent = backupFilename(new Date());
+      });
+      $("device-name").addEventListener("change", function () { refreshBackupNameUI(); });
       $("btn-change-master").addEventListener("click", askChangeMaster);
       $("btn-reset-master").addEventListener("click", askResetMaster);
 
@@ -3988,6 +4228,18 @@
         toast(v ? "クライアントIDを保存しました。" : "クライアントIDを消去しました。");
       });
       $("btn-drive-sync").addEventListener("click", driveSync);
+      $("autosync-toggle").addEventListener("change", function () {
+        try { localStorage.setItem(LS_AUTOSYNC, $("autosync-toggle").checked ? "1" : "0"); } catch (e) { /* noop */ }
+        refreshAutoSyncUI();
+        if ($("autosync-toggle").checked) scheduleAutoSync("unlock");
+      });
+      $("btn-export-snapshot").addEventListener("click", function () {
+        var list = getSnapshots();
+        if (!list.length) { toast("端末内の自動バックアップはまだありません。"); return; }
+        downloadJSONFile(list[0].blob, backupFilename(list[0].savedAt));
+        markBackupExported();
+        toast("端末内の自動バックアップ（最新・暗号化）を書き出しました。");
+      });
       $("btn-drive-revisions").addEventListener("click", driveShowRevisions);
       $("btn-pwned-all").addEventListener("click", checkAllPwned);
       $("btn-unlocklog-clear").addEventListener("click", function () {
