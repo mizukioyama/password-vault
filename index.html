@@ -470,6 +470,7 @@
           <div>
             <p class="app-title" id="app-title">パスワード保管庫</p>
             <p class="app-status"><span class="dot" aria-hidden="true"></span><span id="status-text">解除中</span></p>
+            <p class="app-status" id="app-version">アプリ版 v18</p>
           </div>
           <div class="head-actions">
             <button type="button" class="btn" id="btn-change-master">
@@ -487,6 +488,10 @@
           <span id="seccheck-banner-text">セキュリティ点検</span>
         </div>
 
+        <div class="sc-banner hidden" id="sw-update-banner" role="status">
+          <span>新しいアプリ版があります。</span>
+          <button type="button" class="btn btn-primary" id="btn-sw-reload">再読み込みして更新</button>
+        </div>
         <p class="sync-status" id="autosync-banner" role="status" style="margin:0 0 12px;"></p>
         <nav class="main-tabs" role="tablist" aria-label="メイン表示切り替え">
           <button type="button" class="main-tab" role="tab" data-main-tab="items" aria-selected="true">項目</button>
@@ -4493,7 +4498,35 @@
     <script>
       if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-          navigator.serviceWorker.register("./sw.js").catch(function () {});
+          var reloadedForUpdate = false;
+          navigator.serviceWorker.addEventListener("controllerchange", function () {
+            if (reloadedForUpdate) return;
+            reloadedForUpdate = true;
+            window.location.reload();
+          });
+          navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then(function (reg) {
+            function showUpdateBanner() {
+              var banner = document.getElementById("sw-update-banner");
+              if (banner) banner.classList.remove("hidden");
+            }
+            if (reg.waiting && navigator.serviceWorker.controller) showUpdateBanner();
+            reg.addEventListener("updatefound", function () {
+              var worker = reg.installing;
+              if (!worker) return;
+              worker.addEventListener("statechange", function () {
+                if (worker.state === "installed" && navigator.serviceWorker.controller) showUpdateBanner();
+              });
+            });
+            var reloadBtn = document.getElementById("btn-sw-reload");
+            if (reloadBtn) reloadBtn.addEventListener("click", function () {
+              if (reg.waiting) reg.waiting.postMessage({ type: "SKIP_WAITING" });
+              else window.location.reload();
+            });
+            reg.update().catch(function () {});
+            document.addEventListener("visibilitychange", function () {
+              if (document.visibilityState === "visible") reg.update().catch(function () {});
+            });
+          }).catch(function () {});
         });
       }
     </script>
