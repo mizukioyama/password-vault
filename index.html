@@ -637,15 +637,6 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg>
               バックアップを書き出す
             </button>
-            <button type="button" class="btn" id="btn-import-app">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m7 7 5-5 5 5"/><path d="M4 21h16"/></svg>
-              バックアップを読み込む
-            </button>
-            <input type="file" id="file-app" accept=".json,.vault" class="hidden" />
-            <button type="button" class="btn" id="btn-restore-old">
-              解錠中のまま旧バックアップを復元
-            </button>
-            <input type="file" id="file-restore-old" accept=".json,.vault" class="hidden" />
             <button type="button" class="btn" id="btn-export-snapshot">
               端末内の自動バックアップ（最新）を書き出す
             </button>
@@ -653,6 +644,20 @@
               マスターパスワードを忘れた場合の再設定（解錠中のみ）
             </button>
           </div>
+          <details class="entry-memo-wrap" id="restore-section"><summary>復元（中身を消してしまった時）</summary>
+            <p style="margin-top:10px;">通常は自動同期で端末ごとの内容がそろうため、バックアップを読み込む必要はありません。ここは、中身を消してしまった時や、古い状態へ復元したい時だけ使う場所です。読み込むと今の内容が置き換わる場合があります。</p>
+            <div class="backup-actions" style="margin-top:12px;">
+              <button type="button" class="btn" id="btn-import-app">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m7 7 5-5 5 5"/><path d="M4 21h16"/></svg>
+                バックアップを読み込む（復元用）
+              </button>
+              <input type="file" id="file-app" accept=".json,.vault" class="hidden" />
+              <button type="button" class="btn" id="btn-restore-old">
+                解錠中のまま旧バックアップを復元
+              </button>
+              <input type="file" id="file-restore-old" accept=".json,.vault" class="hidden" />
+            </div>
+          </details>
           <details class="entry-memo-wrap"><summary>復旧機能の説明</summary><p style="margin-top:10px;">「解錠中のまま旧バックアップを復元」は、通常の読み込みとは別の復旧用です。今開いている保管庫の鍵で旧バックアップを開けた場合だけ、その中身を今の保管庫へ戻します。マスターパスワードの入力は不要で、ロックもされません。開けなかった場合は何も変更しません。復元後は自動で同期しません。内容を確認してから、手動で同期してください。</p>
           <p style="margin-top:10px;">「マスターパスワードを忘れた場合の再設定（解錠中のみ）」は、今のパスワードを入力せずに新しいマスターパスワードを設定する復旧用です。解錠中のこの端末を操作できる人は誰でも変更できるため、ご本人が今すぐ行う場合だけ使ってください。登録内容は変わりません。再設定後は自動で同期しません。新しいバックアップを書き出してから、手動で同期してください。</p></details>
         </div>
@@ -2086,13 +2091,15 @@
             metaText = "（ファイル情報：版 " + (blob.revision || "—") + " ・ 更新 " + (fmtDate(blob.updatedAt) || "—") + "）";
           }
           openConfirm({
-            title: "バックアップを読み込む",
-            text: "読み込むバックアップのマスターパスワードを入力してください。現在開いている保管庫は、このバックアップに置き換わります。" + metaText,
+            title: "復元のためにバックアップを読み込む",
+            text: "これは中身を消してしまった時や復元したい時だけの操作です。通常は自動同期で端末ごとの内容がそろいます。読み込むと、現在開いている保管庫はこのバックアップに置き換わります。読み込むバックアップのマスターパスワードを入力してください。" + metaText,
             extraHtml:
               '<div class="field" style="margin-top:14px;"><label for="import-pass">バックアップのマスターパスワード</label>' +
-              '<input class="input mono" id="import-pass" type="password" autocomplete="off" placeholder="マスターパスワード" /></div>',
-            okLabel: "読み込む",
+              '<input class="input mono" id="import-pass" type="password" autocomplete="off" placeholder="マスターパスワード" /></div>' +
+              '<div class="field" style="margin-top:14px;"><label><input type="checkbox" id="import-confirm-restore" /> 復元のために読み込み、今の内容が置き換わることを理解しました</label></div>',
+            okLabel: "復元のために読み込む",
             action: function () {
+              if (!$("import-confirm-restore").checked) { showError("confirm-error", "復元のために読み込むことを確認してください。"); return Promise.reject(new Error("not-confirmed")); }
               var pw = $("import-pass").value;
               if (!pw) { showError("confirm-error", "パスワードを入力してください。"); return Promise.reject(new Error("empty")); }
               return openVault(pw, pendingImport).then(function (res) {
